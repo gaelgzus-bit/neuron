@@ -1,6 +1,6 @@
 # enxOS
 
-Flutter/Dart mobile app for the enxOS identity hub and its isolated Inasx, Pigeon, and FreeMarket modules.
+Flutter/Dart mobile app for the enxOS identity hub, the production Pigeon module, and scaffold modules for Inasx, FreeMarket, and ActionHash.
 
 ## Run & Operate
 
@@ -30,7 +30,7 @@ Flutter/Dart mobile app for the enxOS identity hub and its isolated Inasx, Pigeo
 ## Where things live
 
 - `lib/core/enxos/` — auth/session states, dashboard, unlock flow, and foreground-service handler
-- `lib/modules/{inasx,pigeon,freemarket}/` — module-specific screen entry points
+- `lib/modules/{inasx,pigeon,freemarket,actionhash}/` — module-specific screen entry points
 - `android/` and `web/` — Flutter platform projects
 - `pubspec.yaml` — Flutter dependencies and app metadata
 - `.github/workflows/android_build.yml` — Android APK CI
@@ -46,11 +46,11 @@ Flutter/Dart mobile app for the enxOS identity hub and its isolated Inasx, Pigeo
 
 ## Product
 
-The app provides a global enxOS sign-in, a dashboard for three secondary modules, a separate credential challenge before each module opens, and an optional persistent Android foreground notification.
+The app provides a global enxOS sign-in, a fixed app launcher, Pigeon production flows, scaffold screens for Inasx, FreeMarket, and ActionHash, a credential challenge before modules open, and an optional persistent Android foreground notification.
 
 ## User preferences
 
-- Keep the app in Flutter/Dart with modular folders for enxOS, Inasx, Pigeon, and FreeMarket.
+- Keep the app in Flutter/Dart with modular folders for enxOS, Inasx, Pigeon, FreeMarket, and ActionHash.
 
 ## Gotchas
 

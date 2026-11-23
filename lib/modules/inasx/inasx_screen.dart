@@ -9,9 +9,8 @@ class InasxScreen extends StatelessWidget {
   final EnxosLauncherCallback onLauncherTap;
 
   @override
-  Widget build(BuildContext context) =>
-      ModuleHomeScreen(
-        module: EnxModule.inasx,
+  Widget build(BuildContext context) => ModuleHomeScreen(
+    module: EnxModule.inasx,
     onLauncherTap: onLauncherTap,
-      );
+  );
 }

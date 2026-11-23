@@ -9,9 +9,8 @@ class FreeMarketScreen extends StatelessWidget {
   final EnxosLauncherCallback onLauncherTap;
 
   @override
-  Widget build(BuildContext context) =>
-      ModuleHomeScreen(
-        module: EnxModule.freemarket,
+  Widget build(BuildContext context) => ModuleHomeScreen(
+    module: EnxModule.freemarket,
     onLauncherTap: onLauncherTap,
-      );
+  );
 }

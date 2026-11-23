@@ -19,6 +19,13 @@ enum EnxModule {
     brandColorValue: 0xFFB3611E,
     id: 'freeId',
     description: 'Central Financial Market FreeMarket',
+  ),
+  actionHash(
+    title: 'ActionHash',
+    abbreviation: 'ah',
+    brandColorValue: 0xFF006B7F,
+    id: 'actionHashId',
+    description: 'ActionHash module base',
   );
 
   const EnxModule({

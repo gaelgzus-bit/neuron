@@ -1,1 +1,2 @@
 - [enxOS header scope](enxos-header-scope.md) — Header changes belong in Flutter/Dart; leave the web preview untouched unless explicitly requested.
+- [ActionHash scaffold scope](actionhash-module-scope.md) — Keep ActionHash as a base scaffold; the user will write and connect its production logic.

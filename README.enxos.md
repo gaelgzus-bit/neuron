@@ -1,12 +1,13 @@
 # enxOS — Flutter/Dart
 
 Aplicativo modular Flutter com sessão global enxOS, sessões isoladas para Inasx,
-Pigeon e FreeMarket, e uma ação opcional de serviço Android em primeiro plano.
+Pigeon, FreeMarket e ActionHash, e uma ação opcional de serviço Android em
+primeiro plano.
 
 ## Estrutura
 
 - `lib/core/enxos/` — estado global, autenticação, dashboard e serviço.
-- `lib/modules/inasx/`, `lib/modules/pigeon/`, `lib/modules/freemarket/` — telas-base independentes.
+- `lib/modules/{inasx,pigeon,freemarket,actionhash}/` — telas dos módulos.
 - `android/` — aplicação Android, permissões e integração com `flutter_foreground_task`.
 - `web/` — shell web padrão do Flutter.
 - `.github/workflows/android_build.yml` — build do APK de release ao enviar para `main` ou manualmente.
@@ -14,7 +15,8 @@ Pigeon e FreeMarket, e uma ação opcional de serviço Android em primeiro plano
 ## Interface compartilhada
 
 Login, dashboard e telas dos módulos usam o mesmo `EnxosShell`: cartão central
-responsivo, marca enxOS, menu de tema/configurações, corpo rolável e rodapé.
+responsivo, menu de tema/configurações, corpo rolável, bandeja fixa de apps e
+rodapé. A bandeja fica na ordem enxOS, Pigeon, Inasx, FreeMarket e ActionHash.
 As cores claras/escuras vêm da referência em `UI/`; a preferência fica salva no
 dispositivo. O fundo em grade sincroniza sua cor a cada 12 segundos com
 `https://tts.enxos.online/s/r2021.php`. Se a rede não responder, a interface
@@ -72,7 +74,7 @@ que formam o aplicativo Android enxOS.
   ou para o dashboard conforme a sessão enxOS.
 - `lib/core/enxos/enx_module.dart` — cadastro dos módulos: título, abreviação,
   cor de marca, identificador e descrição. As cores atuais são Inasx `#6F7175`,
-  Pigeon `#5AB31E` e FreeMarket `#B3611E`.
+  Pigeon `#5AB31E`, FreeMarket `#B3611E` e ActionHash `#006B7F`.
 - `lib/core/enxos/enxos_shell.dart` — estrutura visual compartilhada, cabeçalho,
   menu de ações, conteúdo e rodapé.
 - `lib/core/enxos/enxos_theme.dart` — paletas e temas claro/escuro.
@@ -86,8 +88,8 @@ que formam o aplicativo Android enxOS.
 - `lib/core/enxos/auth_state.dart` — estado de login, carregamento, erro e saída
   da sessão global.
 - `lib/core/enxos/login_screen.dart` — formulário e avisos do login enxOS.
-- `lib/core/enxos/dashboard_screen.dart` — dashboard, cartões dos módulos e
-  tela-base aberta depois do desbloqueio de cada módulo.
+- `lib/core/enxos/dashboard_screen.dart` — dashboard, navegação da bandeja e
+  tela-base compartilhada dos módulos mockados.
 - `lib/core/enxos/module_state.dart` — autenticação de demonstração e sessões
   independentes dos módulos.
 - `lib/core/enxos/module_unlock_dialog.dart` — diálogo de credenciais para abrir
@@ -98,6 +100,9 @@ que formam o aplicativo Android enxOS.
 - `lib/modules/pigeon/pigeon_screen.dart` — tela inicial do módulo Pigeon.
 - `lib/modules/freemarket/freemarket_screen.dart` — tela inicial do módulo
   FreeMarket.
+- `lib/modules/actionhash/actionhash_screen.dart` — tela-base mockada do módulo
+  ActionHash, pronta para receber a implementação de produção; não contém
+  integração de backend nem lógica de produção.
 
 ### Integração Android
 

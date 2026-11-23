@@ -8,6 +8,7 @@ import 'enxos_shell.dart';
 import 'enxos_theme.dart';
 import 'module_state.dart';
 import 'module_unlock_dialog.dart';
+import '../../modules/actionhash/actionhash_screen.dart';
 import '../../modules/freemarket/freemarket_screen.dart';
 import '../../modules/inasx/inasx_screen.dart';
 import '../../modules/pigeon/pigeon_screen.dart';
@@ -95,7 +96,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
         builder: (_) => switch (module) {
           EnxModule.inasx => InasxScreen(onLauncherTap: _handleLauncherTap),
           EnxModule.pigeon => PigeonScreen(onLauncherTap: _handleLauncherTap),
-          EnxModule.freemarket => FreeMarketScreen(onLauncherTap: _handleLauncherTap),
+          EnxModule.freemarket => FreeMarketScreen(
+            onLauncherTap: _handleLauncherTap,
+          ),
+          EnxModule.actionHash => ActionHashScreen(
+            onLauncherTap: _handleLauncherTap,
+          ),
         },
       ),
     );
@@ -114,6 +120,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       Navigator.of(context).popUntil((route) => route.isFirst);
       return;
     }
+    Navigator.of(context).popUntil((route) => route.isFirst);
     await _openModule(module);
   }
 
