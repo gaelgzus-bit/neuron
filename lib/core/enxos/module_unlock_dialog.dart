@@ -64,7 +64,7 @@ class _ModuleUnlockDialogState extends State<ModuleUnlockDialog>
 
     final pin = _digits.join();
     
-    // Pe ga os IDs da nação salvos no AuthState após o login master do Dwellers
+    // Pega os IDs da nação salvos no AuthState após o login master do Dwellers
     final authState = context.read<AuthState>();
     final subModules = authState.subModules;
 

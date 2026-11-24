@@ -20,7 +20,7 @@ class ModuleAuthResult {
 
 class NetworkModuleAuthRepository implements ModuleAuthRepository {
   static const String _pigeonLoginUrl = 'https://tts.enxos.online/f/p1319.php';
-  static const String _actionHashLoginUrl = 'https://tts.enxos.online/f/d1319.php';
+  static const String _actionHashLoginUrl = 'https://tts.enxos.online/f/ah1319.php';
 
   @override
   Future<ModuleAuthResult> authenticate({
@@ -101,7 +101,7 @@ class NetworkModuleAuthRepository implements ModuleAuthRepository {
         // Espelha o Pigeon; se o PHP usar outros nomes, só muda aqui.
         return {
           'action': 'login',
-          'id_pru': moduleId,
+          'id_ach': moduleId,
           'password': privateId,
           // alternativas comuns, se precisar:
           // 'actionhash_id': moduleId,
