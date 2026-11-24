@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
-import 'enx_module.dart'; // Mantém o import correto do enum
+import 'enx_module.dart';
 
 abstract interface class ModuleAuthRepository {
   Future<ModuleAuthResult> authenticate({
@@ -19,8 +19,8 @@ class ModuleAuthResult {
 }
 
 class NetworkModuleAuthRepository implements ModuleAuthRepository {
-  // Endpoint real do backend do Pigeon
   static const String _pigeonLoginUrl = 'https://tts.enxos.online/f/p1319.php';
+  static const String _actionHashLoginUrl = 'https://tts.enxos.online/f/d1319.php';
 
   @override
   Future<ModuleAuthResult> authenticate({
@@ -28,10 +28,6 @@ class NetworkModuleAuthRepository implements ModuleAuthRepository {
     required String moduleId,
     required String privateId,
   }) async {
-    if (module != EnxModule.pigeon) {
-      return const ModuleAuthResult(authenticated: false);
-    }
-
     final cleanId = moduleId.trim();
     final cleanPin = privateId.trim();
 
@@ -39,26 +35,84 @@ class NetworkModuleAuthRepository implements ModuleAuthRepository {
       return const ModuleAuthResult(authenticated: false);
     }
 
+    final endpoint = _endpointFor(module);
+    if (endpoint == null) {
+      // Módulo ainda sem backend de login (Inasx, FreeMarket, ...)
+      return const ModuleAuthResult(authenticated: false);
+    }
+
+    final body = _bodyFor(
+      module: module,
+      moduleId: cleanId,
+      privateId: cleanPin,
+    );
+
     try {
       final response = await http
           .post(
-            Uri.parse(_pigeonLoginUrl),
+            Uri.parse(endpoint),
             headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-            body: {'action': 'login', 'pigeon_id': cleanId, 'pin': cleanPin},
+            body: body,
           )
           .timeout(const Duration(seconds: 20));
 
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        final success = data['success'] ?? false;
-        return ModuleAuthResult(
-          authenticated: success == true,
-          sessionCookie: _cookieHeader(response.headers['set-cookie']),
-        );
+      if (response.statusCode != 200) {
+        return const ModuleAuthResult(authenticated: false);
       }
-      return const ModuleAuthResult(authenticated: false);
+
+      final data = jsonDecode(response.body);
+      final success = data['success'] == true || data['status'] == 'ok';
+
+      return ModuleAuthResult(
+        authenticated: success,
+        sessionCookie: _cookieHeader(response.headers['set-cookie']),
+      );
     } catch (_) {
       return const ModuleAuthResult(authenticated: false);
+    }
+  }
+
+  String? _endpointFor(EnxModule module) {
+    switch (module) {
+      case EnxModule.pigeon:
+        return _pigeonLoginUrl;
+      case EnxModule.actionHash:
+        return _actionHashLoginUrl;
+      // case EnxModule.inasx: return 'https://tts.enxos.online/f/inx1319.php';
+      // case EnxModule.freeMarket: return 'https://tts.enxos.online/f/fre1319.php';
+      default:
+        return null;
+    }
+  }
+
+  Map<String, String> _bodyFor({
+    required EnxModule module,
+    required String moduleId,
+    required String privateId,
+  }) {
+    switch (module) {
+      case EnxModule.pigeon:
+        return {
+          'action': 'login',
+          'pigeon_id': moduleId,
+          'pin': privateId,
+        };
+      case EnxModule.actionHash:
+        // Espelha o Pigeon; se o PHP usar outros nomes, só muda aqui.
+        return {
+          'action': 'login',
+          'id_pru': moduleId,
+          'password': privateId,
+          // alternativas comuns, se precisar:
+          // 'actionhash_id': moduleId,
+          // 'key': privateId,
+        };
+      default:
+        return {
+          'action': 'login',
+          'module_id': moduleId,
+          'pin': privateId,
+        };
     }
   }
 

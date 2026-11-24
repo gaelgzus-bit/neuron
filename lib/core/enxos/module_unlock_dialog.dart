@@ -64,7 +64,7 @@ class _ModuleUnlockDialogState extends State<ModuleUnlockDialog>
 
     final pin = _digits.join();
     
-    // Pega os IDs da nação salvos no AuthState após o login master do Dwellers
+    // Pe ga os IDs da nação salvos no AuthState após o login master do Dwellers
     final authState = context.read<AuthState>();
     final subModules = authState.subModules;
 
@@ -76,6 +76,8 @@ class _ModuleUnlockDialogState extends State<ModuleUnlockDialog>
       moduleIdToUse = subModules['id_inx'] ?? widget.module.id;
     } else if (widget.module == EnxModule.freemarket && subModules != null) {
       moduleIdToUse = subModules['id_free'] ?? widget.module.id;
+    } else if (widget.module == EnxModule.actionHash && subModules != null) {
+      moduleIdToUse = subModules['id_ach'] ?? widget.module.id;
     }
 
     final unlocked = await context.read<ModuleState>().unlock(
