@@ -78,8 +78,8 @@ class NetworkModuleAuthRepository implements ModuleAuthRepository {
         return _pigeonLoginUrl;
       case EnxModule.actionHash:
         return _actionHashLoginUrl;
-      // case EnxModule.inasx: return 'https://tts.enxos.online/f/inx1319.php';
-      // case EnxModule.freeMarket: return 'https://tts.enxos.online/f/fre1319.php';
+      case EnxModule.inasx: return 'https://tts.enxos.online/f/i1319.php';
+      case EnxModule.freeMarket: return 'https://tts.enxos.online/f/f1319.php';
       default:
         return null;
     }
@@ -97,21 +97,33 @@ class NetworkModuleAuthRepository implements ModuleAuthRepository {
           'pigeon_id': moduleId,
           'pin': privateId,
         };
+
       case EnxModule.actionHash:
-        // Espelha o Pigeon; se o PHP usar outros nomes, só muda aqui.
         return {
           'action': 'login',
-          'id_ach': moduleId,
+          'id_act': moduleId,
           'password': privateId,
-          // alternativas comuns, se precisar:
-          // 'actionhash_id': moduleId,
-          // 'key': privateId,
         };
+
+      case EnxModule.inasx:
+        return {
+          'action': 'login',
+          'id_inx': moduleId,
+          'password': privateId,
+        };
+        
+      case EnxModule.freeMarket
+        return {
+          'action': 'login',
+          'id_free': moduleId,
+          'password': privateId,
+        };
+        
       default:
         return {
           'action': 'login',
           'module_id': moduleId,
-          'pin': privateId,
+          'password': privateId,
         };
     }
   }
