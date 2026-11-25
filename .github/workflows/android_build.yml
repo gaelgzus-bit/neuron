@@ -18,57 +18,72 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Clean previous APK artifacts
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const artifactName = 'enxos-release-apk';
-            const { owner, repo } = context.repo;
-
-            const artifacts = await github.paginate(
-              github.rest.actions.listArtifactsForRepo,
-              { owner, repo, per_page: 100 }
-            );
-
-            const targets = artifacts.filter(
-              (a) => a.name === artifactName && !a.expired
-            );
-
-            for (const artifact of targets) {
-              await github.rest.actions.deleteArtifact({
-                owner,
-                repo,
-                artifact_id: artifact.id,
-              });
-              core.info(`Deleted old artifact: ${artifact.name} (ID: ${artifact.id})`);
-            }
-
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: 'zulu'
           java-version: '17'
+          cache: 'gradle'
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.47.0'
+          flutter-version: '3.35.0'
           channel: 'stable'
           cache: true
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            \~/.gradle/caches
+            \~/.gradle/wrapper
+          key: \( {{ runner.os }}-gradle- \){{ hashFiles('android/**/*.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
 
       - name: Install dependencies
         run: flutter pub get
 
+      # Ícones: só se mudou config/assets (opcional).
+      # Se quiser sempre gerar, descomenta o step fixo abaixo.
       - name: Generate App Icons
         run: dart run flutter_launcher_icons
+        # Se preferir pular na maioria dos pushes, use um path filter
+        # ou rode só no workflow_dispatch.
 
-      - name: Build APK
-        run: flutter build apk --release
+      - name: Build APK (arm64)
+        run: |
+          flutter build apk --release --target-platform android-arm64
+        env:
+          GRADLE_OPTS: -Dorg.gradle.daemon=false -Dorg.gradle.parallel=true -Dorg.gradle.caching=true
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: enxos-release-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: build/app/outputs/flutter-apk/*.apk
           retention-days: 1
-          
+          if-no-files-found: error
+
+      # Limpeza de artifacts antigos: opcional, não afeta tempo de compile
+      - name: Clean previous APK artifacts
+        if: success()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const artifactName = 'enxos-release-apk';
+            const { owner, repo } = context.repo;
+            const current = ${{ github.run_id }};
+            const artifacts = await github.paginate(
+              github.rest.actions.listArtifactsForRepo,
+              { owner, repo, per_page: 100 }
+            );
+            for (const a of artifacts) {
+              if (a.name === artifactName && !a.expired && a.workflow_run?.id !== current) {
+                await github.rest.actions.deleteArtifact({
+                  owner, repo, artifact_id: a.id
+                });
+                core.info(`Deleted old artifact ID ${a.id}`);
+              }
+            }
