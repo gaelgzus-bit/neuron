@@ -21,6 +21,8 @@ class ModuleAuthResult {
 class NetworkModuleAuthRepository implements ModuleAuthRepository {
   static const String _pigeonLoginUrl = 'https://tts.enxos.online/f/p1319.php';
   static const String _actionHashLoginUrl = 'https://tts.enxos.online/f/ah1319.php';
+  static const String _inasxLoginUrl = 'https://tts.enxos.online/f/i1319.php';
+  static const String _freemarketLoginUrl = 'https://tts.enxos.online/f/f1319.php';
 
   @override
   Future<ModuleAuthResult> authenticate({
@@ -78,8 +80,10 @@ class NetworkModuleAuthRepository implements ModuleAuthRepository {
         return _pigeonLoginUrl;
       case EnxModule.actionHash:
         return _actionHashLoginUrl;
-      case EnxModule.inasx: return 'https://tts.enxos.online/f/i1319.php';
-      case EnxModule.freeMarket: return 'https://tts.enxos.online/f/f1319.php';
+      case EnxModule.inasx:
+        return _inasxLoginUrl;
+      case EnxModule.freeMarket:
+        return _freemarketLoginUrl;
       default:
         return null;
     }
@@ -112,7 +116,7 @@ class NetworkModuleAuthRepository implements ModuleAuthRepository {
           'password': privateId,
         };
         
-      case EnxModule.freeMarket
+      case EnxModule.freeMarket:
         return {
           'action': 'login',
           'id_free': moduleId,
