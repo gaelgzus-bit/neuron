@@ -38,7 +38,7 @@ jobs:
           path: |
             \~/.gradle/caches
             \~/.gradle/wrapper
-          key: \( {{ runner.os }}-gradle- \){{ hashFiles('android/**/*.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          key: \( {{ runner.os }}-gradle- \){{ hashFiles('android/**/*.gradle*') }}-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: |
             ${{ runner.os }}-gradle-
 
