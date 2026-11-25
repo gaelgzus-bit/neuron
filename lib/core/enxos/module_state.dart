@@ -116,7 +116,7 @@ class NetworkModuleAuthRepository implements ModuleAuthRepository {
           'password': privateId,
         };
         
-      case EnxModule.freeMarket:
+      case EnxModule.freemarket:
         return {
           'action': 'login',
           'id_free': moduleId,
