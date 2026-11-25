@@ -353,7 +353,7 @@ class _AppLauncher extends StatelessWidget {
   static const _moduleOrder = [
     EnxModule.pigeon,
     EnxModule.inasx,
-    EnxModule.freemarket,
+    EnxModule.freeMarket,
     EnxModule.actionHash,
   ];
   static const _maxModuleButtons = 4;

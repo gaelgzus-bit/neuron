@@ -96,7 +96,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         builder: (_) => switch (module) {
           EnxModule.inasx => InasxScreen(onLauncherTap: _handleLauncherTap),
           EnxModule.pigeon => PigeonScreen(onLauncherTap: _handleLauncherTap),
-          EnxModule.freemarket => FreeMarketScreen(
+          EnxModule.freeMarket => FreeMarketScreen(
             onLauncherTap: _handleLauncherTap,
           ),
           EnxModule.actionHash => ActionHashScreen(

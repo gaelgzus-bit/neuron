@@ -13,7 +13,7 @@ enum EnxModule {
     id: 'pigeonId',
     description: 'Media Outlet Pigeon',
   ),
-  freemarket(
+  freeMarket(
     title: 'FreeMarket',
     abbreviation: 'fre',
     brandColorValue: 0xFFB3611E,

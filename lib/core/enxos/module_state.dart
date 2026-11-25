@@ -85,7 +85,7 @@ class NetworkModuleAuthRepository implements ModuleAuthRepository {
         return _actionHashLoginUrl;
       case EnxModule.inasx:
         return _inasxLoginUrl;
-      case EnxModule.freemarket:
+      case EnxModule.freeMarket:
         return _freeMarketLoginUrl;
     }
   }
@@ -121,7 +121,7 @@ class NetworkModuleAuthRepository implements ModuleAuthRepository {
           'pin': privateId,
         };
 
-      case EnxModule.freemarket:
+      case EnxModule.freeMarket:
         return {
           'action': 'login',
           // dialog manda id_free
