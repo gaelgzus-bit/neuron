@@ -21,3 +21,6 @@ timeoutMs = 20000
 
 [[ports]]
 localPort = 8081
+
+[nix]
+packages = ["timetrap"]

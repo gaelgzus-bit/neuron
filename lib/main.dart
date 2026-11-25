@@ -15,7 +15,7 @@ import 'core/enxos/module_state.dart';
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Mantém um fallback visível caso um widget falhe durante a construção.
+  // Mantém um fallback visível caso um widget falhe durante a construção
   ErrorWidget.builder = (_) => const ColoredBox(
     color: Color(0xFFF4F6F8),
     child: SafeArea(
