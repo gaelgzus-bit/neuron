@@ -74,7 +74,7 @@ class _ModuleUnlockDialogState extends State<ModuleUnlockDialog>
       moduleIdToUse = subModules['id_pru'] ?? widget.module.id;
     } else if (widget.module == EnxModule.inasx && subModules != null) {
       moduleIdToUse = subModules['id_inx'] ?? widget.module.id;
-    } else if (widget.module == EnxModule.freemarket && subModules != null) {
+    } else if (widget.module == EnxModule.freeMarket && subModules != null) {
       moduleIdToUse = subModules['id_free'] ?? widget.module.id;
     } else if (widget.module == EnxModule.actionHash && subModules != null) {
       moduleIdToUse = subModules['id_ach'] ?? widget.module.id;
