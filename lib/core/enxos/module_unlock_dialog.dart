@@ -42,6 +42,28 @@ class _ModuleUnlockDialogState extends State<ModuleUnlockDialog>
     super.dispose();
   }
 
+  /// ID real da nação (enx_nation via AuthState.subModules).
+  /// Não usar widget.module.id — isso é só label estático (actionHashId, etc.).
+  String? _resolvedModuleId() {
+    final sub = context.read<AuthState>().subModules;
+    switch (widget.module) {
+      case EnxModule.pigeon:
+        return sub?['id_pru']?.toString();
+      case EnxModule.inasx:
+        return sub?['id_inx']?.toString();
+      case EnxModule.freeMarket:
+        return sub?['id_free']?.toString();
+      case EnxModule.actionHash:
+        return sub?['id_ach']?.toString();
+    }
+  }
+
+  String _headerId() {
+    final resolved = _resolvedModuleId();
+    if (resolved != null && resolved.isNotEmpty) return resolved;
+    return widget.module.id;
+  }
+
   void _onDigit(int digit) {
     if (_digits.length >= 6 || _loading) return;
     HapticFeedback.lightImpact();
@@ -58,33 +80,30 @@ class _ModuleUnlockDialogState extends State<ModuleUnlockDialog>
     setState(() => _digits.removeLast());
   }
 
-    Future<void> _validate() async {
+  Future<void> _validate() async {
     setState(() => _loading = true);
     await Future.delayed(const Duration(milliseconds: 120));
 
     final pin = _digits.join();
-    
-    // Pega os IDs da nação salvos no AuthState após o login master do Dwellers
-    final authState = context.read<AuthState>();
-    final subModules = authState.subModules;
+    final moduleIdToUse = _resolvedModuleId();
 
-    // Define dinamicamente o ID correto do módulo baseado no tipo
-    String moduleIdToUse = widget.module.id;
-    if (widget.module == EnxModule.pigeon && subModules != null) {
-      moduleIdToUse = subModules['id_pru'] ?? widget.module.id;
-    } else if (widget.module == EnxModule.inasx && subModules != null) {
-      moduleIdToUse = subModules['id_inx'] ?? widget.module.id;
-    } else if (widget.module == EnxModule.freeMarket && subModules != null) {
-      moduleIdToUse = subModules['id_free'] ?? widget.module.id;
-    } else if (widget.module == EnxModule.actionHash && subModules != null) {
-      moduleIdToUse = subModules['id_ach'] ?? widget.module.id;
+    if (moduleIdToUse == null || moduleIdToUse.isEmpty) {
+      if (!mounted) return;
+      HapticFeedback.heavyImpact();
+      _shakeController.forward(from: 0);
+      setState(() {
+        _error = true;
+        _loading = false;
+        _digits.clear();
+      });
+      return;
     }
 
     final unlocked = await context.read<ModuleState>().unlock(
-      module: widget.module,
-      moduleId: moduleIdToUse, // <-- Agora usa o ID real buscado na enx_nation
-      privateId: pin,
-    );
+          module: widget.module,
+          moduleId: moduleIdToUse,
+          privateId: pin,
+        );
 
     if (!mounted) return;
 
@@ -124,7 +143,6 @@ class _ModuleUnlockDialogState extends State<ModuleUnlockDialog>
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                // Ícone
                 Container(
                   width: 56,
                   height: 56,
@@ -149,7 +167,7 @@ class _ModuleUnlockDialogState extends State<ModuleUnlockDialog>
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  widget.module.id,
+                  _headerId(),
                   style: TextStyle(
                     color: palette.textMuted,
                     fontSize: 12,
@@ -309,7 +327,6 @@ class _NumKey extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 6),
-
       child: Material(
         color: palette.border.withValues(alpha: 0.3),
         borderRadius: BorderRadius.circular(14),

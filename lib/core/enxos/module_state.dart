@@ -19,10 +19,14 @@ class ModuleAuthResult {
 }
 
 class NetworkModuleAuthRepository implements ModuleAuthRepository {
-  static const String _pigeonLoginUrl = 'https://tts.enxos.online/f/p1319.php';
-  static const String _actionHashLoginUrl = 'https://tts.enxos.online/f/ah1319.php';
-  static const String _inasxLoginUrl = 'https://tts.enxos.online/f/i1319.php';
-  static const String _freemarketLoginUrl = 'https://tts.enxos.online/f/f1319.php';
+  static const String _pigeonLoginUrl =
+      'https://tts.enxos.online/f/p1319.php';
+  static const String _actionHashLoginUrl =
+      'https://tts.enxos.online/f/ah1319.php';
+  static const String _inasxLoginUrl =
+      'https://tts.enxos.online/f/i1319.php';
+  static const String _freeMarketLoginUrl =
+      'https://tts.enxos.online/f/f1319.php';
 
   @override
   Future<ModuleAuthResult> authenticate({
@@ -39,7 +43,6 @@ class NetworkModuleAuthRepository implements ModuleAuthRepository {
 
     final endpoint = _endpointFor(module);
     if (endpoint == null) {
-      // Módulo ainda sem backend de login (Inasx, FreeMarket, ...)
       return const ModuleAuthResult(authenticated: false);
     }
 
@@ -82,10 +85,8 @@ class NetworkModuleAuthRepository implements ModuleAuthRepository {
         return _actionHashLoginUrl;
       case EnxModule.inasx:
         return _inasxLoginUrl;
-      case EnxModule.freeMarket:
-        return _freemarketLoginUrl;
-      default:
-        return null;
+      case EnxModule.freemarket:
+        return _freeMarketLoginUrl;
     }
   }
 
@@ -98,36 +99,35 @@ class NetworkModuleAuthRepository implements ModuleAuthRepository {
       case EnxModule.pigeon:
         return {
           'action': 'login',
-          'pigeon_id': moduleId,
+          'pigeon_id': moduleId, // id_pru
           'pin': privateId,
         };
 
       case EnxModule.actionHash:
         return {
           'action': 'login',
-          'id_act': moduleId,
+          // dialog manda id_ach (subModules['id_ach'])
+          'id_ach': moduleId,
           'password': privateId,
+          'pin': privateId,
         };
 
       case EnxModule.inasx:
         return {
           'action': 'login',
+          // dialog manda id_inx
           'id_inx': moduleId,
           'password': privateId,
+          'pin': privateId,
         };
-        
-      case EnxModule.freeMarket:
+
+      case EnxModule.freemarket:
         return {
           'action': 'login',
+          // dialog manda id_free
           'id_free': moduleId,
           'password': privateId,
-        };
-        
-      default:
-        return {
-          'action': 'login',
-          'module_id': moduleId,
-          'password': privateId,
+          'pin': privateId,
         };
     }
   }
@@ -142,7 +142,6 @@ class NetworkModuleAuthRepository implements ModuleAuthRepository {
     return cookies.isEmpty ? null : cookies.join('; ');
   }
 }
-
 // ---------------------------------------------------------
 // FALTAVA ESTA CLASSE NO SEU FICHEIRO MODULE_STATE.DART
 // ---------------------------------------------------------
