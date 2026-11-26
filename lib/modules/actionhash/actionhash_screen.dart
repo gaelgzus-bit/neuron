@@ -68,7 +68,7 @@ class _ActionHashScreenState extends State<ActionHashScreen> {
     final palette = EnxosTheme.paletteOf(context);
 
     return Scaffold(
-      backgroundColor: palette.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: Column(
           children: [
@@ -271,10 +271,10 @@ class _InventoryView extends StatelessWidget {
     for (final item in list) {
       final d = DateTime(item.createdAt.year, item.createdAt.month, item.createdAt.day);
       final label = d == today
-          ? 'Today'
-          : d == yesterday
-              ? 'Yesterday'
-              : '\( {d.day.toString().padLeft(2, '0')}/ \){d.month.toString().padLeft(2, '0')}/${d.year}';
+        ? 'Today'
+        : d == yesterday
+            ? 'Yesterday'
+            : '\( {d.day.toString().padLeft(2, '0')}/ \){d.month.toString().padLeft(2, '0')}/${d.year}';
       map.putIfAbsent(label, () => []).add(item);
     }
 
