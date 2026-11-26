@@ -270,14 +270,13 @@ class _InventoryView extends StatelessWidget {
     final map = <String, List<_ObjAhItem>>{};
     for (final item in list) {
       final d = DateTime(item.createdAt.year, item.createdAt.month, item.createdAt.day);
-      final label = d == today
-        ? 'Today'
-        : d == yesterday
-            ? 'Yesterday'
-            : '\( {d.day.toString().padLeft(2, '0')}/ \){d.month.toString().padLeft(2, '0')}/${d.year}';
+            final label = d == today
+          ? 'Today'
+          : d == yesterday
+              ? 'Yesterday'
+              : '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
       map.putIfAbsent(label, () => []).add(item);
     }
-
     // Ordem: Today, Yesterday, depois datas mais recentes
     final order = <String>[];
     if (map.containsKey('Today')) order.add('Today');
