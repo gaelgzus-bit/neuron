@@ -44,6 +44,9 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Analyze ActionHash
+        run: flutter analyze lib/modules/actionhash/
+        
       #- name: Analyze Dart code
       #  run: flutter analyze --no-fatal-infos
 
