@@ -44,6 +44,9 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Analyze Dart code
+        run: flutter analyze --no-fatal-infos
+
       # Ícones: só se mudou config/assets (opcional).
       # Se quiser sempre gerar, descomenta o step fixo abaixo.
       - name: Generate App Icons

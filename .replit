@@ -23,4 +23,4 @@ timeoutMs = 20000
 localPort = 8081
 
 [nix]
-packages = ["timetrap"]
+packages = ["timetrap", "flutter"]
