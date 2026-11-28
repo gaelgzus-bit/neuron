@@ -5,6 +5,7 @@ class ObjAhItem {
     required this.value,
     required this.owner,
     required this.createdAt,
+    this.imagePixel,
   });
 
   final String idaction;
@@ -12,4 +13,5 @@ class ObjAhItem {
   final String value;
   final String owner;
   final DateTime createdAt;
+  final String? imagePixel;
 }

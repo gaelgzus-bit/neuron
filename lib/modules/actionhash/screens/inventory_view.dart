@@ -43,7 +43,7 @@ class InventoryView extends StatelessWidget {
                   ),
                 )
               : ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 100),
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 120),
                   itemCount: sections.length,
                   itemBuilder: (context, index) {
                     final section = sections[index];

@@ -26,15 +26,15 @@ class FloatingTray extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
       child: Material(
-        elevation: 8,
-        color: palette.modal,
+        elevation: 3,
+        color: palette.card.withValues(alpha: 0.16),
         borderRadius: BorderRadius.circular(28),
         child: Container(
           height: 56,
           padding: const EdgeInsets.symmetric(horizontal: 8),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(28),
-            border: Border.all(color: palette.border),
+            border: Border.all(color: palette.border.withValues(alpha: 0.45)),
           ),
           child: Row(
             children: List.generate(_items.length, (i) {

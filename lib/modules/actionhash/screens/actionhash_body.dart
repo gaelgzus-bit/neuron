@@ -33,9 +33,9 @@ class _ActionHashBodyState extends State<ActionHashBody> {
 
     return AnimatedBuilder(
       animation: _state,
-      builder: (context, _) => Column(
+      builder: (context, _) => Stack(
         children: [
-          Expanded(
+          Positioned.fill(
             child: IndexedStack(
               index: _state.selectedTab,
               children: [
@@ -54,10 +54,15 @@ class _ActionHashBodyState extends State<ActionHashBody> {
               ],
             ),
           ),
-          FloatingTray(
-            index: _state.selectedTab,
-            onChanged: _state.selectTab,
-            palette: palette,
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: FloatingTray(
+              index: _state.selectedTab,
+              onChanged: _state.selectTab,
+              palette: palette,
+            ),
           ),
         ],
       ),

@@ -1,25 +1,142 @@
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 
-class PixelImage extends StatelessWidget {
-  const PixelImage({
-    this.size = 48,
-    this.color,
-    super.key,
-  });
+/// Renders `P{paletteSize}|RRGGBB,...|indices` image_pixel values at nearest
+/// neighbor quality. Indices may be comma-separated decimals or compact
+/// base-36 characters, one character per pixel.
+class PixelImage extends StatefulWidget {
+  const PixelImage({required this.imagePixel, super.key});
 
-  final double size;
-  final Color? color;
+  final String? imagePixel;
+
+  @override
+  State<PixelImage> createState() => _PixelImageState();
+}
+
+class _PixelImageState extends State<PixelImage> {
+  ui.Image? _image;
+  int _loadGeneration = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadImage();
+  }
+
+  @override
+  void didUpdateWidget(covariant PixelImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.imagePixel != widget.imagePixel) _loadImage();
+  }
+
+  void _loadImage() {
+    final generation = ++_loadGeneration;
+    final data = _PixelImageData.parse(widget.imagePixel);
+    if (data == null) {
+      _image?.dispose();
+      _image = null;
+      return;
+    }
+
+    final rgba = Uint8List(data.indices.length * 4);
+    for (var i = 0; i < data.indices.length; i++) {
+      final color = data.palette[data.indices[i]];
+      final offset = i * 4;
+      rgba[offset] = (color >> 16) & 0xFF;
+      rgba[offset + 1] = (color >> 8) & 0xFF;
+      rgba[offset + 2] = color & 0xFF;
+      rgba[offset + 3] = 0xFF;
+    }
+
+    ui.decodeImageFromPixels(
+      rgba,
+      32,
+      32,
+      ui.PixelFormat.rgba8888,
+      (decoded) {
+        if (!mounted || generation != _loadGeneration) {
+          decoded.dispose();
+          return;
+        }
+        final previous = _image;
+        setState(() => _image = decoded);
+        previous?.dispose();
+      },
+      rowBytes: 32 * 4,
+    );
+  }
+
+  @override
+  void dispose() {
+    _loadGeneration++;
+    _image?.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: size,
-      height: size,
-      child: Icon(
-        Icons.image_outlined,
-        size: size * 0.6,
-        color: color ?? Theme.of(context).colorScheme.onSurfaceVariant,
-      ),
+    final image = _image;
+    if (image == null) {
+      return const ColoredBox(color: Color(0xFF111216));
+    }
+    return RawImage(
+      image: image,
+      fit: BoxFit.fill,
+      filterQuality: FilterQuality.none,
     );
+  }
+}
+
+class _PixelImageData {
+  const _PixelImageData({required this.palette, required this.indices});
+
+  static const _pixelCount = 32 * 32;
+  static const _base36 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+
+  final List<int> palette;
+  final List<int> indices;
+
+  static _PixelImageData? parse(String? source) {
+    if (source == null || source.isEmpty) return null;
+    final parts = source.split('|');
+    if (parts.length != 3) return null;
+
+    final header = RegExp(r'^P(\d+)$').firstMatch(parts[0]);
+    final paletteSize = int.tryParse(header?.group(1) ?? '');
+    if (paletteSize == null || paletteSize < 1) return null;
+
+    final palette = <int>[];
+    for (final entry in parts[1].split(',')) {
+      if (!RegExp(r'^[0-9a-fA-F]{6}$').hasMatch(entry)) return null;
+      final color = int.tryParse(entry, radix: 16);
+      if (color == null) return null;
+      palette.add(color);
+    }
+    if (palette.length != paletteSize) return null;
+
+    final encodedIndices = parts[2];
+    final indices = <int>[];
+    if (encodedIndices.contains(',')) {
+      for (final entry in encodedIndices.split(',')) {
+        final index = int.tryParse(entry.trim());
+        if (index == null) return null;
+        indices.add(index);
+      }
+    } else {
+      if (encodedIndices.length != _pixelCount) return null;
+      for (final character in encodedIndices.codeUnits) {
+        final digit = _base36.indexOf(String.fromCharCode(character).toUpperCase());
+        if (digit < 0) return null;
+        indices.add(digit);
+      }
+    }
+
+    if (indices.length != _pixelCount ||
+        indices.any((index) => index < 0 || index >= palette.length)) {
+      return null;
+    }
+    return _PixelImageData(palette: palette, indices: indices);
   }
 }
