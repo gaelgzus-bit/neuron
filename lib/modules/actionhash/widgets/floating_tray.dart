@@ -23,18 +23,24 @@ class FloatingTray extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    // Fundo legível, ainda semi-transparente (não opaco total, não invisível)
+    final fill = (isDark ? Colors.black : Colors.white).withValues(alpha: 0.82);
+    final border = palette.border.withValues(alpha: 0.35);
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
       child: Material(
-        elevation: 3,
-        color: palette.card.withValues(alpha: 0.16),
+        elevation: 6,
+        color: fill,
         borderRadius: BorderRadius.circular(28),
+        shadowColor: Colors.black.withValues(alpha: 0.25),
         child: Container(
           height: 56,
           padding: const EdgeInsets.symmetric(horizontal: 8),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(28),
-            border: Border.all(color: palette.border.withValues(alpha: 0.45)),
+            border: Border.all(color: border),
           ),
           child: Row(
             children: List.generate(_items.length, (i) {
