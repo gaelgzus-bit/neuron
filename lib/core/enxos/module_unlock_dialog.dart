@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import 'enx_module.dart';
+import 'enx_router.dart';
 import 'enxos_theme.dart';
 import 'auth_state.dart';
 import 'module_state.dart';
@@ -109,7 +110,12 @@ class _ModuleUnlockDialogState extends State<ModuleUnlockDialog>
 
     if (unlocked) {
       HapticFeedback.mediumImpact();
+      final router = context.read<EnxRouter>();
+      final module = widget.module;
       Navigator.of(context).pop(true);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        router.resumeAfterUnlock(module);
+      });
       return;
     }
 

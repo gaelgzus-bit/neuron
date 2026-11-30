@@ -3,15 +3,12 @@ import 'package:provider/provider.dart';
 
 import 'auth_state.dart';
 import 'enx_module.dart';
+import 'enx_route.dart';
+import 'enx_router.dart';
 import 'foreground_service.dart';
 import 'enxos_shell.dart';
 import 'enxos_theme.dart';
 import 'module_state.dart';
-import 'module_unlock_dialog.dart';
-import '../../modules/actionhash/actionhash_screen.dart';
-import '../../modules/freemarket/freemarket_screen.dart';
-import '../../modules/inasx/inasx_screen.dart';
-import '../../modules/pigeon/pigeon_screen.dart';
 
 // Models
 class NewsPost {
@@ -81,47 +78,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
     super.dispose();
   }
 
-  Future<void> _openModule(EnxModule module) async {
-    final unlocked = context.read<ModuleState>().isUnlocked(module);
-    if (!unlocked) {
-      final result = await showDialog<bool>(
-        context: context,
-        builder: (_) => ModuleUnlockDialog(module: module),
-      );
-      if (result != true || !mounted) return;
-    }
-    if (!mounted) return;
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => switch (module) {
-          EnxModule.inasx => InasxScreen(onLauncherTap: _handleLauncherTap),
-          EnxModule.pigeon => PigeonScreen(onLauncherTap: _handleLauncherTap),
-          EnxModule.freeMarket => FreeMarketScreen(
-            onLauncherTap: _handleLauncherTap,
-          ),
-          EnxModule.actionHash => ActionHashScreen(
-            onLauncherTap: _handleLauncherTap,
-          ),
-        },
-      ),
-    );
-    if (mounted) setState(() {});
-  }
-
   Future<void> _signOut() async {
     await ForegroundServiceController.stop();
     if (!mounted) return;
+    context.read<EnxRouter>().clearActive();
     context.read<ModuleState>().clear();
     context.read<AuthState>().signOut();
   }
 
   Future<void> _handleLauncherTap(EnxModule? module) async {
     if (module == null) {
+      context.read<EnxRouter>().clearActive();
       Navigator.of(context).popUntil((route) => route.isFirst);
       return;
     }
-    Navigator.of(context).popUntil((route) => route.isFirst);
-    await _openModule(module);
+    await context.read<EnxRouter>().open(EnxRoute(module: module));
   }
 
   @override

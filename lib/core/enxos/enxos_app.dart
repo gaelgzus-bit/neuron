@@ -1,13 +1,24 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'auth_state.dart';
 import 'dashboard_screen.dart';
+import 'enx_module.dart';
+import 'enx_route.dart';
+import 'enx_router.dart';
 import 'enxos_theme.dart';
 import 'enxos_ui_state.dart';
 import 'foreground_service.dart';
 import 'login_screen.dart';
+import 'module_state.dart';
+import 'module_unlock_dialog.dart';
+import '../../modules/actionhash/actionhash_screen.dart';
+import '../../modules/freemarket/freemarket_screen.dart';
+import '../../modules/inasx/inasx_screen.dart';
+import '../../modules/pigeon/pigeon_screen.dart';
 
 class EnxosApp extends StatefulWidget {
   const EnxosApp({super.key});
@@ -17,6 +28,21 @@ class EnxosApp extends StatefulWidget {
 }
 
 class _EnxosAppState extends State<EnxosApp> {
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+  EnxRouter? _router;
+
+  EnxRouter get _activeRouter => _router!;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _router ??= EnxRouter(
+      isUnlocked: context.read<ModuleState>().isUnlocked,
+      openModule: _openModule,
+      requestUnlock: _requestUnlock,
+    );
+  }
+
   @override
   void initState() {
     super.initState();
@@ -39,20 +65,75 @@ class _EnxosAppState extends State<EnxosApp> {
   }
 
   @override
+  void dispose() {
+    _router?.dispose();
+    super.dispose();
+  }
+
+  Future<bool> _requestUnlock(EnxModule module) async {
+    final dialogContext = _navigatorKey.currentContext;
+    if (dialogContext == null) return false;
+
+    return await showDialog<bool>(
+          context: dialogContext,
+          barrierDismissible: false,
+          builder: (_) => ModuleUnlockDialog(module: module),
+        ) ??
+        false;
+  }
+
+  void _openModule(EnxModule module) {
+    final navigator = _navigatorKey.currentState;
+    if (navigator == null) return;
+
+    navigator.popUntil((route) => route.isFirst);
+    unawaited(
+      navigator.push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => switch (module) {
+            EnxModule.inasx => InasxScreen(onLauncherTap: _handleLauncherTap),
+            EnxModule.pigeon => PigeonScreen(onLauncherTap: _handleLauncherTap),
+            EnxModule.freeMarket => FreeMarketScreen(
+              onLauncherTap: _handleLauncherTap,
+            ),
+            EnxModule.actionHash => ActionHashScreen(
+              onLauncherTap: _handleLauncherTap,
+            ),
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<void> _handleLauncherTap(EnxModule? module) async {
+    if (module == null) {
+      _activeRouter.clearActive();
+      _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+      return;
+    }
+
+    await _activeRouter.open(EnxRoute(module: module));
+  }
+
+  @override
   Widget build(BuildContext context) {
     final uiState = context.watch<EnxosUiState>();
-    return MaterialApp(
-      title: 'enxOS',
-      color: EnxosPalette.light.page,
-      debugShowCheckedModeBanner: false,
-      theme: EnxosTheme.light,
-      darkTheme: EnxosTheme.dark,
-      themeMode: uiState.themeMode,
-      home: Consumer<AuthState>(
-        builder: (context, auth, _) {
-          if (!auth.isAuthenticated) return const LoginScreen();
-          return const DashboardScreen();
-        },
+    return ChangeNotifierProvider<EnxRouter>.value(
+      value: _activeRouter,
+      child: MaterialApp(
+        navigatorKey: _navigatorKey,
+        title: 'enxOS',
+        color: EnxosPalette.light.page,
+        debugShowCheckedModeBanner: false,
+        theme: EnxosTheme.light,
+        darkTheme: EnxosTheme.dark,
+        themeMode: uiState.themeMode,
+        home: Consumer<AuthState>(
+          builder: (context, auth, _) {
+            if (!auth.isAuthenticated) return const LoginScreen();
+            return const DashboardScreen();
+          },
+        ),
       ),
     );
   }
