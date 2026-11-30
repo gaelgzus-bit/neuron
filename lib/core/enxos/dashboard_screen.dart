@@ -308,11 +308,13 @@ class ModuleHomeScreen extends StatelessWidget {
   const ModuleHomeScreen({
     required this.module,
     this.onLauncherTap,
+    this.child,
     super.key
   });
 
   final EnxModule module;
   final EnxosLauncherCallback? onLauncherTap;
+  final Widget? child;
 
   @override
   Widget build(BuildContext context) {
@@ -326,7 +328,7 @@ class ModuleHomeScreen extends StatelessWidget {
         context.read<ModuleState>().lock(module);
         Navigator.of(context).pop();
       },
-      child: Center(
+      child: child ?? Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(12),
           child: Column(
