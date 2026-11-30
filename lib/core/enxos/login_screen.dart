@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -26,10 +28,34 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_prepareBiometricUnlock());
+    });
+  }
+
+  Future<void> _prepareBiometricUnlock() async {
+    final auth = context.read<AuthState>();
+    await auth.restoreBiometricSession();
+    if (!mounted ||
+        ModalRoute.of(context)?.isCurrent != true ||
+        !auth.canUnlockWithBiometrics) {
+      return;
+    }
+    await auth.unlockWithBiometrics();
+  }
+
   Future<void> _submit() async {
     final formState = _formKey.currentState;
     if (formState == null || !formState.validate()) return;
     final auth = context.read<AuthState>();
+    if (auth.isLoading ||
+        auth.isBiometricBusy ||
+        auth.isRestoringBiometricSession) {
+      return;
+    }
     final success = await auth.signIn(
       publicId: _publicIdController.text,
       privateId: _passwordController.text,
@@ -42,17 +68,8 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  // Simulação de gatilho para biometria / PIN rápido de sessão
   Future<void> _authenticateWithBiometrics() async {
-    final auth = context.read<AuthState>();
-
-    // Aqui no futuro integras o local_auth para ler a impressão digital
-    // e recuperar o token/credencial guardado de forma segura no SecureStorage.
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Autenticação biométrica ativada para sessões futuras.'),
-      ),
-    );
+    await context.read<AuthState>().unlockWithBiometrics();
   }
 
   void _goToRegister() {
@@ -141,7 +158,12 @@ class _LoginScreenState extends State<LoginScreen> {
                     width: double.infinity,
                     height: 52,
                     child: FilledButton(
-                      onPressed: auth.isLoading ? null : _submit,
+                      onPressed:
+                          auth.isLoading ||
+                              auth.isBiometricBusy ||
+                              auth.isRestoringBiometricSession
+                          ? null
+                          : _submit,
                       child: auth.isLoading
                           ? const SizedBox.square(
                               dimension: 20,
@@ -153,19 +175,26 @@ class _LoginScreenState extends State<LoginScreen> {
                           : const Text('Entrar'),
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  // Botão secundário para Biometria / Acesso rápido
-                  SizedBox(
-                    width: double.infinity,
-                    height: 48,
-                    child: OutlinedButton.icon(
-                      onPressed: auth.isLoading
-                          ? null
-                          : _authenticateWithBiometrics,
-                      icon: const Icon(Icons.fingerprint, size: 20),
-                      label: const Text('Entrar com Biometria / PIN'),
+                  if (auth.isRestoringBiometricSession) ...[
+                    const SizedBox(height: 16),
+                    const Center(
+                      child: Text('Verificando acesso biométrico…'),
                     ),
-                  ),
+                  ],
+                  if (auth.canUnlockWithBiometrics) ...[
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 48,
+                      child: OutlinedButton.icon(
+                        onPressed: auth.isBiometricBusy
+                            ? null
+                            : _authenticateWithBiometrics,
+                        icon: const Icon(Icons.fingerprint, size: 20),
+                        label: const Text('Desbloquear com biometria'),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 24),
                   const Divider(),
                   const SizedBox(height: 12),

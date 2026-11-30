@@ -83,7 +83,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (!mounted) return;
     context.read<EnxRouter>().clearActive();
     context.read<ModuleState>().clear();
-    context.read<AuthState>().signOut();
+    await context.read<AuthState>().signOut();
   }
 
   Future<void> _handleLauncherTap(EnxModule? module) async {

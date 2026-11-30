@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'auth_state.dart';
 import 'enx_module.dart';
 import 'enxos_grid_painter.dart';
 import 'enxos_theme.dart';
@@ -540,54 +541,62 @@ class _AppearanceDialog extends StatelessWidget {
     final palette = EnxosTheme.paletteOf(context);
     final uiState = context.watch<EnxosUiState>();
     final watercolor = context.watch<EnxosWatercolorState>();
+    final auth = context.watch<AuthState>();
 
     return AlertDialog(
       backgroundColor: palette.modal,
       title: const Text('Aparência'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            uiState.isDark ? 'Tema escuro ativo' : 'Tema claro ativo',
-            style: TextStyle(
-              color: palette.textPrimary,
-              fontWeight: FontWeight.w600,
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              uiState.isDark ? 'Tema escuro ativo' : 'Tema claro ativo',
+              style: TextStyle(
+                color: palette.textPrimary,
+                fontWeight: FontWeight.w600,
+              ),
             ),
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Container(
-                width: 22,
-                height: 22,
-                decoration: BoxDecoration(
-                  color: watercolor.color ?? palette.page,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: palette.border),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Container(
+                  width: 22,
+                  height: 22,
+                  decoration: BoxDecoration(
+                    color: watercolor.color ?? palette.page,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: palette.border),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  watercolor.isConnected
-                      ? 'Cor de fundo sincronizada'
-                      : 'Usando fundo local — sincronização indisponível',
-                  style: TextStyle(color: palette.textSecondary),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    watercolor.isConnected
+                        ? 'Cor de fundo sincronizada'
+                        : 'Usando fundo local — sincronização indisponível',
+                    style: TextStyle(color: palette.textSecondary),
+                  ),
                 ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'A cor é atualizada a cada 12 segundos. A escolha do tema fica salva neste dispositivo.',
+              style: TextStyle(
+                color: palette.textMuted,
+                fontSize: 12,
+                height: 1.45,
               ),
+            ),
+            if (auth.isAuthenticated) ...[
+              const SizedBox(height: 12),
+              Divider(color: palette.border),
+              _BiometricSettingsTile(palette: palette),
             ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'A cor é atualizada a cada 12 segundos. A escolha do tema fica salva neste dispositivo.',
-            style: TextStyle(
-              color: palette.textMuted,
-              fontSize: 12,
-              height: 1.45,
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
       actions: [
         TextButton(
@@ -599,6 +608,47 @@ class _AppearanceDialog extends StatelessWidget {
           child: Text(uiState.isDark ? 'Usar tema claro' : 'Usar tema escuro'),
         ),
       ],
+    );
+  }
+}
+
+class _BiometricSettingsTile extends StatelessWidget {
+  const _BiometricSettingsTile({required this.palette});
+
+  final EnxosPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    final auth = context.watch<AuthState>();
+    return SwitchListTile.adaptive(
+      contentPadding: EdgeInsets.zero,
+      value: auth.biometricsEnabled,
+      onChanged: auth.isBiometricBusy
+          ? null
+          : (enabled) async {
+              final updated = await auth.setBiometricsEnabled(enabled);
+              if (!context.mounted || updated) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    auth.biometricError ??
+                        'Não foi possível alterar a biometria.',
+                  ),
+                ),
+              );
+            },
+      secondary: Icon(Icons.fingerprint_rounded, color: palette.module),
+      title: Text(
+        'Desbloquear com biometria',
+        style: TextStyle(
+          color: palette.textPrimary,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      subtitle: Text(
+        'Somente para a sessão global do enxOS.',
+        style: TextStyle(color: palette.textMuted, fontSize: 12),
+      ),
     );
   }
 }
