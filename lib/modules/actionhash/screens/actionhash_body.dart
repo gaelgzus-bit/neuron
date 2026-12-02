@@ -19,9 +19,8 @@ class ActionHashBody extends StatefulWidget {
 }
 
 class _ActionHashBodyState extends State<ActionHashBody> {
-  // Troca pelo repository real quando o client da API estiver pronto.
   late final ActionHashState _state = ActionHashState(
-    repository: CacheActionHashRepository(), // teu impl
+    repository: _UnconfiguredActionHashRepository(),
   );
 
   @override
@@ -57,7 +56,9 @@ class _ActionHashBodyState extends State<ActionHashBody> {
                   Text(
                     _state.error!,
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: palette.danger), // ou color de erro da palette
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
                   ),
                   const SizedBox(height: 12),
                   TextButton(
@@ -111,6 +112,15 @@ class _ActionHashBodyState extends State<ActionHashBody> {
           ],
         );
       },
+    );
+  }
+}
+
+class _UnconfiguredActionHashRepository implements ActionHashRepository {
+  @override
+  Future<List<Map<String, dynamic>>> fetchActionHashRows() async {
+    throw StateError(
+      'A fonte real de dados do ActionHash ainda não está conectada.',
     );
   }
 }
