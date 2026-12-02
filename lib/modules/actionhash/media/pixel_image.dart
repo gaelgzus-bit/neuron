@@ -3,9 +3,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
-/// Renders `P{paletteSize}|RRGGBB,...|indices` image_pixel values at nearest
-/// neighbor quality. Indices may be comma-separated decimals or compact
-/// base-36 characters, one character per pixel.
+/// Renders the editor's `P{paletteSize}|RRGGBB,...|indices` image_pixel format.
+/// The 1,024 palette indices are encoded as two hexadecimal characters each.
 class PixelImage extends StatefulWidget {
   const PixelImage({required this.imagePixel, super.key});
 
@@ -79,16 +78,7 @@ class _PixelImageState extends State<PixelImage> {
   Widget build(BuildContext context) {
     final image = _image;
     if (image == null) {
-      return const ColoredBox(
-        color: Color(0xFF62676E),
-        child: Center(
-          child: Icon(
-            Icons.image_not_supported_outlined,
-            color: Color(0xFFD0D3D7),
-            size: 24,
-          ),
-        ),
-      );
+      return const ColoredBox(color: Color(0xFF62676E));
     }
     return RawImage(
       image: image,
@@ -102,19 +92,22 @@ class _PixelImageData {
   const _PixelImageData({required this.palette, required this.indices});
 
   static const _pixelCount = 32 * 32;
-  static const _base36 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
   final List<int> palette;
   final List<int> indices;
 
   static _PixelImageData? parse(String? source) {
-    if (source == null || source.isEmpty) return null;
-    final parts = source.split('|');
+    if (source == null || source.trim().isEmpty) return null;
+    final parts = source.trim().split('|');
     if (parts.length != 3) return null;
 
-    final header = RegExp(r'^P(\d+)$').firstMatch(parts[0]);
-    final paletteSize = int.tryParse(header?.group(1) ?? '');
-    if (paletteSize == null || paletteSize < 1) return null;
+    final header = RegExp(r'^P\d{1,3}$').hasMatch(parts[0])
+        ? parts[0].substring(1)
+        : null;
+    final paletteSize = int.tryParse(header ?? '');
+    if (paletteSize == null || paletteSize < 1 || paletteSize > 256) {
+      return null;
+    }
 
     final palette = <int>[];
     for (final entry in parts[1].split(',')) {
@@ -127,19 +120,16 @@ class _PixelImageData {
 
     final encodedIndices = parts[2];
     final indices = <int>[];
-    if (encodedIndices.contains(',')) {
-      for (final entry in encodedIndices.split(',')) {
-        final index = int.tryParse(entry.trim());
-        if (index == null) return null;
-        indices.add(index);
-      }
-    } else {
-      if (encodedIndices.length != _pixelCount) return null;
-      for (final character in encodedIndices.codeUnits) {
-        final digit = _base36.indexOf(String.fromCharCode(character).toUpperCase());
-        if (digit < 0) return null;
-        indices.add(digit);
-      }
+    if (!RegExp(r'^[0-9a-fA-F]{2048}$').hasMatch(encodedIndices)) {
+      return null;
+    }
+    for (var offset = 0; offset < encodedIndices.length; offset += 2) {
+      final index = int.tryParse(
+        encodedIndices.substring(offset, offset + 2),
+        radix: 16,
+      );
+      if (index == null) return null;
+      indices.add(index);
     }
 
     if (indices.length != _pixelCount ||
