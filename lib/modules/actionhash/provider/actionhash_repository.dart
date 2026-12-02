@@ -3,13 +3,20 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 abstract class ActionHashRepository {
-  Future<List<Map<String, dynamic>>> fetchActionHashRows();
+  Future<ActionHashLists> fetchActionHashRows();
 
   Future<void> setExecutes({
     required String idaction,
     required String executes,
     String? newOwner,
   });
+}
+
+class ActionHashLists {
+  const ActionHashLists({required this.inventory, required this.store});
+
+  final List<Map<String, dynamic>> inventory;
+  final List<Map<String, dynamic>> store;
 }
 
 class CacheActionHashRepository implements ActionHashRepository {
@@ -21,7 +28,7 @@ class CacheActionHashRepository implements ActionHashRepository {
   static const _url = 'https://tts.enxos.online/f/ah1319.php';
 
   @override
-  Future<List<Map<String, dynamic>>> fetchActionHashRows() async {
+  Future<ActionHashLists> fetchActionHashRows() async {
     final session = _requireSession();
 
     final response = await http
@@ -47,9 +54,15 @@ class CacheActionHashRepository implements ActionHashRepository {
       throw StateError('${decoded['message'] ?? 'Falha ao listar actionhash'}');
     }
 
-    final list = decoded['data'];
-    if (list is! List) return [];
-    return list
+    return ActionHashLists(
+      inventory: _decodeRows(decoded['data']),
+      store: _decodeRows(decoded['store']),
+    );
+  }
+
+  List<Map<String, dynamic>> _decodeRows(dynamic value) {
+    if (value is! List) return <Map<String, dynamic>>[];
+    return value
         .whereType<Map>()
         .map((row) => Map<String, dynamic>.from(row))
         .toList();

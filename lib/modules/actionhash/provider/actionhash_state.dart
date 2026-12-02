@@ -9,7 +9,13 @@ class ActionHashState extends ChangeNotifier {
 
   final ActionHashRepository _repository;
 
-  List<ObjAhItem> items = [];
+  List<ObjAhItem> _inventoryItems = [];
+  List<ObjAhItem> _storeItems = [];
+
+  List<ObjAhItem> get items => _inventoryItems;
+  List<ObjAhItem> get inventoryItems => _inventoryItems;
+  List<ObjAhItem> get storeItems => _storeItems;
+
   bool loading = false;
   String? error;
 
@@ -20,13 +26,6 @@ class ActionHashState extends ChangeNotifier {
   int get selectedTab => _selectedTab;
   String? get typeFilter => _typeFilter;
   bool get dateMode => _dateMode;
-
-  List<ObjAhItem> get inventoryItems => items
-      .where((item) => !item.isForSale && item.executes == 'none' && !item.used)
-      .toList();
-
-  List<ObjAhItem> get storeItems =>
-      items.where((item) => item.isForSale).toList();
 
   /// Mantido como lista da tab atual para consumidores que já usam este getter.
   List<ObjAhItem> get visibleItems {
@@ -40,7 +39,7 @@ class ActionHashState extends ChangeNotifier {
       case 1:
         return storeItems;
       case 2:
-        return items
+        return _inventoryItems
             .where(
               (e) => const {
                 'obj',
@@ -80,11 +79,13 @@ class ActionHashState extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final rows = await _repository.fetchActionHashRows();
-      items = rows.map(ObjAhItem.fromCacheRow).toList();
+      final lists = await _repository.fetchActionHashRows();
+      _inventoryItems = lists.inventory.map(ObjAhItem.fromCacheRow).toList();
+      _storeItems = lists.store.map(ObjAhItem.fromCacheRow).toList();
     } catch (e) {
       error = e.toString();
-      items = [];
+      _inventoryItems = [];
+      _storeItems = [];
     } finally {
       loading = false;
       notifyListeners();
