@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../../core/enxos/enx_module.dart';
 import '../../../core/enxos/enxos_theme.dart';
+import '../../../core/enxos/module_state.dart';
+import '../provider/actionhash_repository.dart';
 import '../provider/actionhash_state.dart';
 import '../widgets/floating_tray.dart';
 import 'exchange_view.dart';
@@ -19,34 +22,43 @@ class ActionHashBody extends StatefulWidget {
 }
 
 class _ActionHashBodyState extends State<ActionHashBody> {
-  late final ActionHashState _state = ActionHashState(
-    repository: _UnconfiguredActionHashRepository(),
-  );
+  ActionHashState? _state;
 
   @override
   void initState() {
     super.initState();
-    _state.load();
+    final modules = context.read<ModuleState>();
+    final state = ActionHashState(
+      repository: CacheActionHashRepository(
+        cookie: () => modules.sessionCookieFor(EnxModule.actionHash),
+      ),
+    );
+    _state = state;
+    state.load();
   }
 
   @override
   void dispose() {
-    _state.dispose();
+    _state?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final palette = EnxosTheme.paletteOf(context);
+    final state = _state;
+    if (state == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
 
     return AnimatedBuilder(
-      animation: _state,
+      animation: state,
       builder: (context, _) {
-        if (_state.loading && _state.items.isEmpty) {
+        if (state.loading && state.items.isEmpty) {
           return const Center(child: CircularProgressIndicator());
         }
 
-        if (_state.error != null && _state.items.isEmpty) {
+        if (state.error != null && state.items.isEmpty) {
           return Center(
             child: Padding(
               padding: const EdgeInsets.all(24),
@@ -54,7 +66,7 @@ class _ActionHashBodyState extends State<ActionHashBody> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    _state.error!,
+                    state.error!,
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: Theme.of(context).colorScheme.error,
@@ -62,7 +74,7 @@ class _ActionHashBodyState extends State<ActionHashBody> {
                   ),
                   const SizedBox(height: 12),
                   TextButton(
-                    onPressed: _state.load,
+                    onPressed: state.load,
                     child: const Text('Tentar de novo'),
                   ),
                 ],
@@ -75,22 +87,22 @@ class _ActionHashBodyState extends State<ActionHashBody> {
           children: [
             Positioned.fill(
               child: IndexedStack(
-                index: _state.selectedTab,
+                index: state.selectedTab,
                 children: [
                   InventoryView(
-                    items: _state.inventoryItems,
-                    typeFilter: _state.typeFilter,
-                    onTypeFilter: _state.setTypeFilter,
-                    dateMode: _state.dateMode,
-                    onToggleDate: _state.toggleDateMode,
+                    items: state.inventoryItems,
+                    typeFilter: state.typeFilter,
+                    onTypeFilter: state.setTypeFilter,
+                    dateMode: state.dateMode,
+                    onToggleDate: state.toggleDateMode,
                     palette: palette,
-                    onRefresh: _state.load,
+                    onRefresh: state.load,
                   ),
                   ExchangeView(palette: palette),
                   StoreView(
-                    items: _state.storeItems,
+                    items: state.storeItems,
                     palette: palette,
-                    onRefresh: _state.load,
+                    onRefresh: state.load,
                   ),
                   MenuView(
                     palette: palette,
@@ -104,23 +116,14 @@ class _ActionHashBodyState extends State<ActionHashBody> {
               right: 0,
               bottom: 0,
               child: FloatingTray(
-                index: _state.selectedTab,
-                onChanged: _state.selectTab,
+                index: state.selectedTab,
+                onChanged: state.selectTab,
                 palette: palette,
               ),
             ),
           ],
         );
       },
-    );
-  }
-}
-
-class _UnconfiguredActionHashRepository implements ActionHashRepository {
-  @override
-  Future<List<Map<String, dynamic>>> fetchActionHashRows() async {
-    throw StateError(
-      'A fonte real de dados do ActionHash ainda não está conectada.',
     );
   }
 }

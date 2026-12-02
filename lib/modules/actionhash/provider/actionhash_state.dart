@@ -1,12 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import 'actionhash_repository.dart';
 import '../models/obj_ah_item.dart';
-
-/// Quem fala com a cache. Implementa com o client HTTP do enxOS (DTTS + token).
-abstract class ActionHashRepository {
-  /// SELECT na actionhash (inventário / fila).
-  Future<List<Map<String, dynamic>>> fetchActionHashRows();
-}
 
 class ActionHashState extends ChangeNotifier {
   ActionHashState({required ActionHashRepository repository})

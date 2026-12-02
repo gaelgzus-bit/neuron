@@ -1,0 +1,54 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+abstract class ActionHashRepository {
+  Future<List<Map<String, dynamic>>> fetchActionHashRows();
+}
+
+class CacheActionHashRepository implements ActionHashRepository {
+  CacheActionHashRepository({required this.cookie});
+
+  /// Lê o cookie na hora do pedido (sessão do login AH).
+  final String? Function() cookie;
+
+  static const _url = 'https://tts.enxos.online/f/ah1319.php';
+
+  @override
+  Future<List<Map<String, dynamic>>> fetchActionHashRows() async {
+    final session = cookie()?.trim();
+    if (session == null || session.isEmpty) {
+      throw StateError('Sessão do ActionHash ausente. Entra com o PIN de novo.');
+    }
+
+    final response = await http
+        .post(
+          Uri.parse(_url),
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'Cookie': session,
+          },
+          body: {'action': 'list_actionhash'},
+        )
+        .timeout(const Duration(seconds: 20));
+
+    if (response.statusCode != 200) {
+      throw StateError('Falha ao listar actionhash (${response.statusCode})');
+    }
+
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map) {
+      throw StateError('Resposta inválida do ActionHash');
+    }
+    if (decoded['success'] != true) {
+      throw StateError('${decoded['message'] ?? 'Falha ao listar actionhash'}');
+    }
+
+    final list = decoded['data'];
+    if (list is! List) return [];
+    return list
+        .whereType<Map>()
+        .map((row) => Map<String, dynamic>.from(row))
+        .toList();
+  }
+}
