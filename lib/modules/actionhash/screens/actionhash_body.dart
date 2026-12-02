@@ -19,7 +19,16 @@ class ActionHashBody extends StatefulWidget {
 }
 
 class _ActionHashBodyState extends State<ActionHashBody> {
-  late final ActionHashState _state = ActionHashState();
+  // Troca pelo repository real quando o client da API estiver pronto.
+  late final ActionHashState _state = ActionHashState(
+    repository: CacheActionHashRepository(), // teu impl
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _state.load();
+  }
 
   @override
   void dispose() {
@@ -33,39 +42,75 @@ class _ActionHashBodyState extends State<ActionHashBody> {
 
     return AnimatedBuilder(
       animation: _state,
-      builder: (context, _) => Stack(
-        children: [
-          Positioned.fill(
-            child: IndexedStack(
-              index: _state.selectedTab,
-              children: [
-                InventoryView(
-                  items: _state.items,
-                  typeFilter: _state.typeFilter,
-                  onTypeFilter: _state.setTypeFilter,
-                  palette: palette,
-                ),
-                ExchangeView(palette: palette),
-                StoreView(palette: palette),
-                MenuView(
-                  palette: palette,
-                  onLauncherTap: widget.onLauncherTap,
-                ),
-              ],
+      builder: (context, _) {
+        if (_state.loading && _state.items.isEmpty) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
+        if (_state.error != null && _state.items.isEmpty) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    _state.error!,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: palette.danger), // ou color de erro da palette
+                  ),
+                  const SizedBox(height: 12),
+                  TextButton(
+                    onPressed: _state.load,
+                    child: const Text('Tentar de novo'),
+                  ),
+                ],
+              ),
             ),
-          ),
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: FloatingTray(
-              index: _state.selectedTab,
-              onChanged: _state.selectTab,
-              palette: palette,
+          );
+        }
+
+        return Stack(
+          children: [
+            Positioned.fill(
+              child: IndexedStack(
+                index: _state.selectedTab,
+                children: [
+                  InventoryView(
+                    items: _state.inventoryItems,
+                    typeFilter: _state.typeFilter,
+                    onTypeFilter: _state.setTypeFilter,
+                    dateMode: _state.dateMode,
+                    onToggleDate: _state.toggleDateMode,
+                    palette: palette,
+                    onRefresh: _state.load,
+                  ),
+                  ExchangeView(palette: palette),
+                  StoreView(
+                    items: _state.storeItems,
+                    palette: palette,
+                    onRefresh: _state.load,
+                  ),
+                  MenuView(
+                    palette: palette,
+                    onLauncherTap: widget.onLauncherTap,
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
-      ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: FloatingTray(
+                index: _state.selectedTab,
+                onChanged: _state.selectTab,
+                palette: palette,
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }

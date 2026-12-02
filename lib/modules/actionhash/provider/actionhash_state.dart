@@ -1,18 +1,64 @@
 import 'package:flutter/foundation.dart';
 
-import '../mock/obj_ah_mock.dart';
 import '../models/obj_ah_item.dart';
 
-class ActionHashState extends ChangeNotifier {
-  ActionHashState() : items = ObjAhMock.createItems();
+/// Quem fala com a cache. Implementa com o client HTTP do enxOS (DTTS + token).
+abstract class ActionHashRepository {
+  /// SELECT na actionhash (inventário / fila).
+  Future<List<Map<String, dynamic>>> fetchActionHashRows();
+}
 
-  final List<ObjAhItem> items;
+class ActionHashState extends ChangeNotifier {
+  ActionHashState({required ActionHashRepository repository})
+      : _repository = repository;
+
+  final ActionHashRepository _repository;
+
+  List<ObjAhItem> items = [];
+  bool loading = false;
+  String? error;
 
   int _selectedTab = 0;
   String? _typeFilter;
+  bool _dateMode = false;
 
   int get selectedTab => _selectedTab;
   String? get typeFilter => _typeFilter;
+  bool get dateMode => _dateMode;
+
+  List<ObjAhItem> get inventoryItems => items
+      .where((item) => !item.isForSale && item.executes == 'none' && !item.used)
+      .toList();
+
+  List<ObjAhItem> get storeItems =>
+      items.where((item) => item.isForSale).toList();
+
+  /// Mantido como lista da tab atual para consumidores que já usam este getter.
+  List<ObjAhItem> get visibleItems {
+    switch (_selectedTab) {
+      case 0:
+        final inventory = inventoryItems;
+        if (_dateMode || _typeFilter == null || _typeFilter!.isEmpty) {
+          return inventory;
+        }
+        return inventory.where((e) => e.typeobj == _typeFilter).toList();
+      case 1:
+        return storeItems;
+      case 2:
+        return items
+            .where(
+              (e) => const {
+                'obj',
+                'use',
+                'transation',
+                'burn',
+              }.contains(e.executes),
+            )
+            .toList();
+      default:
+        return items;
+    }
+  }
 
   void selectTab(int index) {
     if (index < 0 || index > 3 || index == _selectedTab) return;
@@ -21,8 +67,33 @@ class ActionHashState extends ChangeNotifier {
   }
 
   void setTypeFilter(String? type) {
+    if (_dateMode) return;
     if (type == _typeFilter) return;
     _typeFilter = type;
     notifyListeners();
   }
+
+  void toggleDateMode() {
+    _dateMode = !_dateMode;
+    _typeFilter = null;
+    notifyListeners();
+  }
+
+  Future<void> load() async {
+    loading = true;
+    error = null;
+    notifyListeners();
+
+    try {
+      final rows = await _repository.fetchActionHashRows();
+      items = rows.map(ObjAhItem.fromCacheRow).toList();
+    } catch (e) {
+      error = e.toString();
+      items = [];
+    } finally {
+      loading = false;
+      notifyListeners();
+    }
+  }
+
 }

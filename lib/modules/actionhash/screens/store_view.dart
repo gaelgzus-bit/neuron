@@ -8,43 +8,60 @@ import '../../../core/enxos/enx_route.dart';
 import '../../../core/enxos/enx_router.dart';
 import '../../../core/enxos/enxos_theme.dart';
 import '../media/pixel_image.dart';
-import '../mock/store_catalog_mock.dart';
 import '../models/obj_ah_item.dart';
 
 class StoreView extends StatelessWidget {
-  const StoreView({required this.palette, super.key});
+  const StoreView({
+    required this.items,
+    required this.palette,
+    this.onRefresh,
+    super.key,
+  });
 
+  final List<ObjAhItem> items;
   final EnxosPalette palette;
+  final Future<void> Function()? onRefresh;
 
   @override
   Widget build(BuildContext context) {
-    final items = StoreCatalogMock.createItems()
-        .where((item) => item.isForSale)
-        .toList();
+    final listedItems = items.where((item) => item.isForSale).toList();
 
-    if (items.isEmpty) {
-      return Center(
-        child: Text(
-          'Nenhum obj.ah disponível para compra',
-          style: TextStyle(color: palette.textMuted),
-        ),
-      );
-    }
-
-    return GridView.builder(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 120),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 3,
-        crossAxisSpacing: 10,
-        mainAxisSpacing: 10,
-      ),
-      itemCount: items.length,
-      itemBuilder: (context, index) => _StorePixelTile(
-        item: items[index],
-        palette: palette,
-        onTap: () => _showDetails(context, items[index]),
+    final grid = listedItems.isEmpty
+        ? ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            children: [
+              SizedBox(
+                height: 220,
+                child: Center(
+                  child: Text(
+                    'Nada à venda',
+                    style: TextStyle(color: palette.textMuted),
+                  ),
+                ),
+              ),
+            ],
+          )
+        : GridView.builder(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 120),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 3,
+              crossAxisSpacing: 10,
+              mainAxisSpacing: 10,
+            ),
+            itemCount: listedItems.length,
+            itemBuilder: (context, index) => _StorePixelTile(
+              item: listedItems[index],
+              palette: palette,
+              onTap: () => _showDetails(context, listedItems[index]),
+            ),
       ),
     );
+
+    final refresh = onRefresh;
+    return refresh == null
+        ? grid
+        : RefreshIndicator(onRefresh: refresh, child: grid);
   }
 
   void _showDetails(BuildContext context, ObjAhItem item) {

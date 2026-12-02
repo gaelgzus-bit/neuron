@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/enxos/enxos_theme.dart';
 import '../models/obj_ah_item.dart';
 import '../widgets/day_section.dart';
+import '../widgets/obj_tile.dart';
 import '../widgets/type_chips.dart';
 
 class InventoryView extends StatelessWidget {
@@ -10,21 +11,27 @@ class InventoryView extends StatelessWidget {
     required this.items,
     required this.typeFilter,
     required this.onTypeFilter,
+    required this.dateMode,
+    required this.onToggleDate,
     required this.palette,
+    this.onRefresh,
     super.key,
   });
 
   final List<ObjAhItem> items;
   final String? typeFilter;
   final ValueChanged<String?> onTypeFilter;
+  final bool dateMode;
+  final VoidCallback onToggleDate;
   final EnxosPalette palette;
+  final Future<void> Function()? onRefresh;
 
   @override
   Widget build(BuildContext context) {
-    final filtered = typeFilter == null
+    final filtered = dateMode || typeFilter == null
         ? items
         : items.where((item) => item.typeobj == typeFilter).toList();
-    final sections = _groupByDay(filtered);
+    final sections = dateMode ? _groupByDay(filtered) : const [];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -32,32 +39,69 @@ class InventoryView extends StatelessWidget {
         TypeChips(
           selectedType: typeFilter,
           onSelected: onTypeFilter,
+          dateMode: dateMode,
+          onToggleDate: onToggleDate,
           palette: palette,
         ),
         Expanded(
-          child: filtered.isEmpty
-              ? Center(
-                  child: Text(
-                    'Nenhum obj.ah neste filtro',
-                    style: TextStyle(color: palette.textMuted),
+          child: _refreshable(
+            dateMode
+                ? ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 120),
+                    children: filtered.isEmpty
+                        ? [_emptyState()]
+                        : sections
+                              .map(
+                                (section) => DaySection(
+                                  label: section.key,
+                                  items: section.value,
+                                  palette: palette,
+                                ),
+                              )
+                              .toList(),
+                  )
+                : filtered.isEmpty
+                ? ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    children: [_emptyState()],
+                  )
+                : GridView.builder(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 120),
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 3,
+                          mainAxisSpacing: 6,
+                          crossAxisSpacing: 6,
+                          childAspectRatio: 1,
+                        ),
+                    itemCount: filtered.length,
+                    itemBuilder: (context, index) =>
+                        ObjTile(item: filtered[index], palette: palette),
                   ),
-                )
-              : ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 120),
-                  itemCount: sections.length,
-                  itemBuilder: (context, index) {
-                    final section = sections[index];
-                    return DaySection(
-                      label: section.key,
-                      items: section.value,
-                      palette: palette,
-                    );
-                  },
-                ),
+          ),
         ),
       ],
     );
   }
+
+  Widget _refreshable(Widget child) {
+    final refresh = onRefresh;
+    return refresh == null
+        ? child
+        : RefreshIndicator(onRefresh: refresh, child: child);
+  }
+
+  Widget _emptyState() => SizedBox(
+    height: 220,
+    child: Center(
+      child: Text(
+        'Nenhum obj.ah neste filtro',
+        style: TextStyle(color: palette.textMuted),
+      ),
+    ),
+  );
 
   List<MapEntry<String, List<ObjAhItem>>> _groupByDay(
     List<ObjAhItem> list,
