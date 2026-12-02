@@ -79,7 +79,16 @@ class _PixelImageState extends State<PixelImage> {
   Widget build(BuildContext context) {
     final image = _image;
     if (image == null) {
-      return const ColoredBox(color: Color(0xFF111216));
+      return const ColoredBox(
+        color: Color(0xFF62676E),
+        child: Center(
+          child: Icon(
+            Icons.image_not_supported_outlined,
+            color: Color(0xFFD0D3D7),
+            size: 24,
+          ),
+        ),
+      );
     }
     return RawImage(
       image: image,

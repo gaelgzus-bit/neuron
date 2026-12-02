@@ -4,11 +4,20 @@ import '../../../core/enxos/enxos_theme.dart';
 import '../media/pixel_image.dart';
 import '../models/obj_ah_item.dart';
 
+typedef ObjAhExecuteCallback =
+    Future<void> Function(ObjAhItem item, String executes, {String? newOwner});
+
 class ObjTile extends StatelessWidget {
-  const ObjTile({required this.item, required this.palette, super.key});
+  const ObjTile({
+    required this.item,
+    required this.palette,
+    required this.onExecute,
+    super.key,
+  });
 
   final ObjAhItem item;
   final EnxosPalette palette;
+  final ObjAhExecuteCallback onExecute;
 
   @override
   Widget build(BuildContext context) {
@@ -105,19 +114,19 @@ class ObjTile extends StatelessWidget {
                       label: 'Usar',
                       icon: Icons.play_arrow_rounded,
                       palette: palette,
-                      onPressed: () => _showComingSoon(sheetContext),
+                      onPressed: () => _runAction(sheetContext, 'use'),
                     ),
                     _ActionButton(
                       label: 'Transferir',
                       icon: Icons.send_rounded,
                       palette: palette,
-                      onPressed: () => _showComingSoon(sheetContext),
+                      onPressed: () => _transfer(sheetContext),
                     ),
                     _ActionButton(
                       label: 'Queimar',
                       icon: Icons.local_fire_department_outlined,
                       palette: palette,
-                      onPressed: () => _showComingSoon(sheetContext),
+                      onPressed: () => _confirmBurn(sheetContext),
                     ),
                   ],
                 ),
@@ -138,10 +147,101 @@ class ObjTile extends StatelessWidget {
     return '$day/$month/${local.year} $hour:$minute';
   }
 
-  void _showComingSoon(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Ação disponível em breve.')),
+  Future<void> _runAction(
+    BuildContext context,
+    String executes, {
+    String? newOwner,
+  }) async {
+    try {
+      await onExecute(item, executes, newOwner: newOwner);
+      if (context.mounted) Navigator.of(context).pop();
+    } catch (error) {
+      if (!context.mounted) return;
+      final message = error.toString().replaceFirst('Bad state: ', '');
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
+  Future<void> _transfer(BuildContext context) async {
+    final controller = TextEditingController();
+    String? validationError;
+    final newOwner = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('Transferir obj.ah'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: controller,
+                autofocus: true,
+                maxLength: 12,
+                decoration: const InputDecoration(
+                  labelText: 'Novo owner',
+                  hintText: 'ID de 12 caracteres',
+                ),
+              ),
+              if (validationError != null)
+                Text(
+                  validationError!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final owner = controller.text.trim();
+                if (owner.length != 12) {
+                  setDialogState(
+                    () => validationError = 'O novo owner deve ter 12 caracteres.',
+                  );
+                  return;
+                }
+                Navigator.of(dialogContext).pop(owner);
+              },
+              child: const Text('Transferir'),
+            ),
+          ],
+        ),
+      ),
     );
+    controller.dispose();
+
+    if (newOwner == null || !context.mounted) return;
+    await _runAction(context, 'transation', newOwner: newOwner);
+  }
+
+  Future<void> _confirmBurn(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Queimar obj.ah?'),
+        content: const Text('Esta ação não pode ser desfeita.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Queimar'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true && context.mounted) {
+      await _runAction(context, 'burn');
+    }
   }
 }
 

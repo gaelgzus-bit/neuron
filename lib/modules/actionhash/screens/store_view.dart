@@ -24,7 +24,7 @@ class StoreView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final listedItems = items.where((item) => item.isForSale).toList();
+    final listedItems = items;
 
     final grid = listedItems.isEmpty
         ? ListView(
@@ -197,6 +197,33 @@ class _StorePixelTile extends StatelessWidget {
           fit: StackFit.expand,
           children: [
             PixelImage(imagePixel: item.imagePixel),
+            Positioned(
+              left: 7,
+              top: 7,
+              right: 7,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.62),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  child: Text(
+                    item.idaction,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+            ),
             Positioned(
               right: 7,
               bottom: 7,

@@ -14,6 +14,7 @@ class InventoryView extends StatelessWidget {
     required this.dateMode,
     required this.onToggleDate,
     required this.palette,
+    required this.onExecute,
     this.onRefresh,
     super.key,
   });
@@ -24,6 +25,7 @@ class InventoryView extends StatelessWidget {
   final bool dateMode;
   final VoidCallback onToggleDate;
   final EnxosPalette palette;
+  final ObjAhExecuteCallback onExecute;
   final Future<void> Function()? onRefresh;
 
   @override
@@ -57,6 +59,7 @@ class InventoryView extends StatelessWidget {
                                   label: section.key,
                                   items: section.value,
                                   palette: palette,
+                                  onExecute: onExecute,
                                 ),
                               )
                               .toList(),
@@ -78,7 +81,11 @@ class InventoryView extends StatelessWidget {
                         ),
                     itemCount: filtered.length,
                     itemBuilder: (context, index) =>
-                        ObjTile(item: filtered[index], palette: palette),
+                        ObjTile(
+                          item: filtered[index],
+                          palette: palette,
+                          onExecute: onExecute,
+                        ),
                   ),
           ),
         ),

@@ -9,12 +9,14 @@ class DaySection extends StatelessWidget {
     required this.label,
     required this.items,
     required this.palette,
+    required this.onExecute,
     super.key,
   });
 
   final String label;
   final List<ObjAhItem> items;
   final EnxosPalette palette;
+  final ObjAhExecuteCallback onExecute;
 
   @override
   Widget build(BuildContext context) {
@@ -43,7 +45,11 @@ class DaySection extends StatelessWidget {
           ),
           itemCount: items.length,
           itemBuilder: (context, index) =>
-              ObjTile(item: items[index], palette: palette),
+              ObjTile(
+                item: items[index],
+                palette: palette,
+                onExecute: onExecute,
+              ),
         ),
       ],
     );

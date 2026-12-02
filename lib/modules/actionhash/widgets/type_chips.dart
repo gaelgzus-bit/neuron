@@ -29,7 +29,7 @@ class TypeChips extends StatelessWidget {
         child: Row(
           children: [
             _TypeChip(
-              label: dateMode ? 'date' : 'todos',
+              label: dateMode ? 'data' : 'todos',
               selected: dateMode || selectedType == null,
               onTap: onToggleDate,
               palette: palette,

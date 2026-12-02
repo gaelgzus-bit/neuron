@@ -37,11 +37,15 @@ class ObjAhItem {
   final String executes; // obj | none | use | transation | burn
   final String? log;
 
-  bool get isForSale => _contentData?['for_sale'] == true;
+  bool get isForSale {
+    final sale = _contentData?['sale'];
+    final normalized = sale?.toString().trim().toLowerCase();
+    return sale == true || sale == 1 || normalized == 'true' || normalized == '1';
+  }
 
   String get salePrice {
-    final jsonPrice = _contentData?['price']?.toString().trim();
-    return jsonPrice == null || jsonPrice.isEmpty ? value : jsonPrice;
+    final jsonPrice = _contentData?['price'];
+    return jsonPrice == null ? value : jsonPrice.toString();
   }
 
   bool get isPending =>

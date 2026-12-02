@@ -91,4 +91,16 @@ class ActionHashState extends ChangeNotifier {
     }
   }
 
+  Future<void> executeItem(
+    ObjAhItem item,
+    String executes, {
+    String? newOwner,
+  }) async {
+    await _repository.setExecutes(
+      idaction: item.idaction,
+      executes: executes,
+      newOwner: newOwner,
+    );
+    await load();
+  }
 }

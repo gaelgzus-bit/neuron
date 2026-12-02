@@ -4,6 +4,12 @@ import 'package:http/http.dart' as http;
 
 abstract class ActionHashRepository {
   Future<List<Map<String, dynamic>>> fetchActionHashRows();
+
+  Future<void> setExecutes({
+    required String idaction,
+    required String executes,
+    String? newOwner,
+  });
 }
 
 class CacheActionHashRepository implements ActionHashRepository {
@@ -16,10 +22,7 @@ class CacheActionHashRepository implements ActionHashRepository {
 
   @override
   Future<List<Map<String, dynamic>>> fetchActionHashRows() async {
-    final session = cookie()?.trim();
-    if (session == null || session.isEmpty) {
-      throw StateError('Sessão do ActionHash ausente. Entra com o PIN de novo.');
-    }
+    final session = _requireSession();
 
     final response = await http
         .post(
@@ -50,5 +53,60 @@ class CacheActionHashRepository implements ActionHashRepository {
         .whereType<Map>()
         .map((row) => Map<String, dynamic>.from(row))
         .toList();
+  }
+
+  @override
+  Future<void> setExecutes({
+    required String idaction,
+    required String executes,
+    String? newOwner,
+  }) async {
+    if (!const {'use', 'transation', 'burn'}.contains(executes)) {
+      throw StateError('Ação inválida para o obj.ah.');
+    }
+
+    final body = <String, String>{
+      'action': 'set_executes',
+      'idaction': idaction,
+      'executes': executes,
+    };
+    if (executes == 'transation') {
+      final owner = newOwner?.trim() ?? '';
+      if (owner.length != 12) {
+        throw StateError('O novo owner deve ter 12 caracteres.');
+      }
+      body['new_owner'] = owner;
+    }
+
+    final response = await http
+        .post(
+          Uri.parse(_url),
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'Cookie': _requireSession(),
+          },
+          body: body,
+        )
+        .timeout(const Duration(seconds: 20));
+
+    if (response.statusCode != 200) {
+      throw StateError('Falha ao atualizar actionhash (${response.statusCode})');
+    }
+
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map) {
+      throw StateError('Resposta inválida do ActionHash');
+    }
+    if (decoded['success'] != true) {
+      throw StateError('${decoded['message'] ?? 'Falha ao atualizar actionhash'}');
+    }
+  }
+
+  String _requireSession() {
+    final session = cookie()?.trim();
+    if (session == null || session.isEmpty) {
+      throw StateError('Sessão do ActionHash ausente. Entra com o PIN de novo.');
+    }
+    return session;
   }
 }

@@ -96,6 +96,7 @@ class _ActionHashBodyState extends State<ActionHashBody> {
                     dateMode: state.dateMode,
                     onToggleDate: state.toggleDateMode,
                     palette: palette,
+                    onExecute: state.executeItem,
                     onRefresh: state.load,
                   ),
                   ExchangeView(palette: palette),
