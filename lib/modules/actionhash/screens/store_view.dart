@@ -55,8 +55,7 @@ class StoreView extends StatelessWidget {
               palette: palette,
               onTap: () => _showDetails(context, listedItems[index]),
             ),
-      ),
-    );
+          );
 
     final refresh = onRefresh;
     return refresh == null
