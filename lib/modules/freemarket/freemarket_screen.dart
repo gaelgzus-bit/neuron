@@ -31,6 +31,22 @@ class _CheckoutSummary extends StatelessWidget {
 
   final EnxRoute route;
 
+  Future<void> _openInasxPayment(BuildContext context) async {
+    final params = Map<String, String>.from(route.params);
+    params['origin_return'] = params['return'] ?? '';
+    params['origin_return_ref'] = params['return_ref'] ?? '';
+    params['return'] = 'freeMarket';
+    params['return_ref'] = 'checkout';
+
+    await context.read<EnxRouter>().open(
+      EnxRoute(
+        module: EnxModule.inasx,
+        action: 'pay',
+        params: params,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = EnxosTheme.paletteOf(context);
@@ -77,6 +93,12 @@ class _CheckoutSummary extends StatelessWidget {
               'checkout (em breve)',
               textAlign: TextAlign.center,
               style: TextStyle(color: palette.textMuted, fontSize: 14),
+            ),
+            const SizedBox(height: 18),
+            FilledButton.icon(
+              onPressed: () => _openInasxPayment(context),
+              icon: const Icon(Icons.account_balance_wallet_outlined),
+              label: const Text('Continuar para Inasx'),
             ),
           ],
         ),

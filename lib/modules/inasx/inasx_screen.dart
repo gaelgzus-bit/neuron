@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/enxos/dashboard_screen.dart';
 import '../../core/enxos/enx_module.dart';
+import '../../core/enxos/enx_route.dart';
+import '../../core/enxos/enx_router.dart';
 import '../../core/enxos/enxos_theme.dart';
 import 'models/inasx_models.dart';
 import 'state/inasx_state.dart';
@@ -18,30 +21,17 @@ class InasxScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final moduleState = state ?? context.watch<InasxState>();
+    final activeRoute = context.watch<EnxRouter>().active;
+    final payRoute =
+        activeRoute?.module == EnxModule.inasx && activeRoute?.action == 'pay'
+        ? activeRoute
+        : null;
+
     return ModuleHomeScreen(
       module: EnxModule.inasx,
       onLauncherTap: onLauncherTap,
-      child: state == null
-          ? const _InasxMissingStateBanner()
-          : InasxModuleBody(state: state!),
-    );
-  }
-}
-
-class _InasxMissingStateBanner extends StatelessWidget {
-  const _InasxMissingStateBanner();
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = EnxosTheme.paletteOf(context);
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Text(
-          'InasxState não conectado ao módulo.',
-          style: TextStyle(color: palette.textSecondary, fontSize: 13),
-        ),
-      ),
+      child: InasxModuleBody(state: moduleState, payRoute: payRoute),
     );
   }
 }
@@ -49,10 +39,12 @@ class _InasxMissingStateBanner extends StatelessWidget {
 class InasxModuleBody extends StatefulWidget {
   const InasxModuleBody({
     required this.state,
+    this.payRoute,
     super.key,
   });
 
   final InasxState state;
+  final EnxRoute? payRoute;
 
   @override
   State<InasxModuleBody> createState() => _InasxModuleBodyState();
@@ -172,6 +164,10 @@ class _InasxModuleBodyState extends State<InasxModuleBody> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 120),
         children: [
+          if (widget.payRoute != null) ...[
+            _InasxPayRoutePanel(route: widget.payRoute!),
+            const SizedBox(height: 10),
+          ],
           if (_s.loading) ...[
             LinearProgressIndicator(color: palette.module),
             const SizedBox(height: 10),
@@ -511,6 +507,83 @@ class _InasxModuleBodyState extends State<InasxModuleBody> {
                   ),
               ],
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _InasxPayRoutePanel extends StatelessWidget {
+  const _InasxPayRoutePanel({required this.route});
+
+  final EnxRoute route;
+
+  Future<void> _returnToCheckout(BuildContext context) async {
+    final params = Map<String, String>.from(route.params);
+    final originalReturn = params.remove('origin_return');
+    final originalReturnRef = params.remove('origin_return_ref');
+    params.remove('return_ref');
+    if (originalReturn == null || originalReturn.isEmpty) {
+      params.remove('return');
+    } else {
+      params['return'] = originalReturn;
+    }
+    if (originalReturnRef != null && originalReturnRef.isNotEmpty) {
+      params['return_ref'] = originalReturnRef;
+    }
+
+    await context.read<EnxRouter>().open(
+      EnxRoute(
+        module: EnxModule.freeMarket,
+        action: 'checkout',
+        params: params,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = EnxosTheme.paletteOf(context);
+    return _EnxosPanel(
+      palette: palette,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Pagamento FreeMarket',
+            style: TextStyle(
+              color: palette.textPrimary,
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 8),
+          _InfoLine(
+            label: 'idaction',
+            value: route.idaction ?? '—',
+            palette: palette,
+          ),
+          _InfoLine(
+            label: 'valor',
+            value: route.price ?? '—',
+            palette: palette,
+          ),
+          if ((route.params['seller'] ?? '').isNotEmpty)
+            _InfoLine(
+              label: 'vendedor',
+              value: route.params['seller']!,
+              palette: palette,
+            ),
+          const SizedBox(height: 10),
+          Text(
+            'Pagamento real ainda não está ativo.',
+            style: TextStyle(color: palette.textMuted, fontSize: 12),
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton(
+            onPressed: () => _returnToCheckout(context),
+            child: const Text('Voltar ao checkout'),
           ),
         ],
       ),

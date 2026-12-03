@@ -17,7 +17,9 @@ import 'module_state.dart';
 import 'module_unlock_dialog.dart';
 import '../../modules/actionhash/actionhash_screen.dart';
 import '../../modules/freemarket/freemarket_screen.dart';
+import '../../modules/inasx/provider/inasx_repository.dart';
 import '../../modules/inasx/inasx_screen.dart';
+import '../../modules/inasx/state/inasx_state.dart';
 import '../../modules/pigeon/pigeon_screen.dart';
 
 class EnxosApp extends StatefulWidget {
@@ -91,7 +93,16 @@ class _EnxosAppState extends State<EnxosApp> {
       navigator.push<void>(
         MaterialPageRoute<void>(
           builder: (_) => switch (module) {
-            EnxModule.inasx => InasxScreen(onLauncherTap: _handleLauncherTap),
+            EnxModule.inasx => ChangeNotifierProvider<InasxState>(
+              create: (context) => InasxState(
+                repository: CacheInasxRepository(
+                  cookie: () => context
+                      .read<ModuleState>()
+                      .sessionCookieFor(EnxModule.inasx),
+                ),
+              ),
+              child: InasxScreen(onLauncherTap: _handleLauncherTap),
+            ),
             EnxModule.pigeon => PigeonScreen(onLauncherTap: _handleLauncherTap),
             EnxModule.freeMarket => FreeMarketScreen(
               onLauncherTap: _handleLauncherTap,
