@@ -6,18 +6,26 @@ import '../../core/enxos/enxos_theme.dart';
 import 'models/inasx_models.dart';
 import 'state/inasx_state.dart';
 
+const _fallbackPalette = EnxosPalette(
+  page: Color(0xFF0B0C10),
+  card: Color(0xFF111216),
+  modal: Color(0xFF181A20),
+  border: Color(0xFF262932),
+  borderAvatar: Color(0xFF323744),
+  input: Color(0xFF14161C),
+  inputBorder: Color(0xFF2C303C),
+  module: Color(0xFF13151B),
+  moduleHover: Color(0xFF1B1E26),
+  buttonHover: Color(0xFF005666),
+  shadow: Color(0x66000000),
+  badgeFeed: Color(0xFF006B7F),
+  badgeMessage: Color(0xFF0F766E),
+  textBody: Colors.white,
+  textSecondary: Color(0xFF9AA1B2),
+);
+
 EnxosPalette _resolvePalette(BuildContext context) {
-  final theme = Theme.of(context);
-  final ext = theme.extension<EnxosPalette>();
-  if (ext != null) return ext;
-  return const EnxosPalette(
-    background: Color(0xFF0B0C10),
-    surface: Color(0xFF111216),
-    modal: Color(0xFF181A20),
-    border: Color(0xFF262932),
-    textPrimary: Colors.white,
-    textMuted: Color(0xFF9AA1B2),
-  );
+  return Theme.of(context).extension<EnxosPalette>() ?? _fallbackPalette;
 }
 
 class InasxScreen extends StatelessWidget {
@@ -53,7 +61,7 @@ class _InasxMissingStateBanner extends StatelessWidget {
         padding: const EdgeInsets.all(20),
         child: Text(
           'InasxState não conectado ao módulo.',
-          style: TextStyle(color: palette.textMuted, fontSize: 13),
+          style: TextStyle(color: palette.textSecondary, fontSize: 13),
         ),
       ),
     );
@@ -213,7 +221,7 @@ class _InasxModuleBodyState extends State<InasxModuleBody> {
                     Text(
                       'Uron (inx_urons)',
                       style: TextStyle(
-                        color: palette.textPrimary,
+                        color: palette.textBody,
                         fontWeight: FontWeight.w700,
                         fontSize: 15,
                       ),
@@ -222,7 +230,7 @@ class _InasxModuleBodyState extends State<InasxModuleBody> {
                       onPressed: busy ? null : _handleLoad,
                       icon: Icon(
                         Icons.refresh,
-                        color: palette.textPrimary,
+                        color: palette.textBody,
                         size: 20,
                       ),
                       visualDensity: VisualDensity.compact,
@@ -233,7 +241,7 @@ class _InasxModuleBodyState extends State<InasxModuleBody> {
                 if (profile == null)
                   Text(
                     'Sem perfil carregado.',
-                    style: TextStyle(color: palette.textMuted, fontSize: 13),
+                    style: TextStyle(color: palette.textSecondary, fontSize: 13),
                   )
                 else ...[
                   _InfoLine(
@@ -276,7 +284,7 @@ class _InasxModuleBodyState extends State<InasxModuleBody> {
                 Text(
                   'Métricas (inx_metrics)',
                   style: TextStyle(
-                    color: palette.textPrimary,
+                    color: palette.textBody,
                     fontWeight: FontWeight.w700,
                     fontSize: 15,
                   ),
@@ -285,7 +293,7 @@ class _InasxModuleBodyState extends State<InasxModuleBody> {
                 if (metrics == null)
                   Text(
                     'Sem métricas carregadas.',
-                    style: TextStyle(color: palette.textMuted, fontSize: 13),
+                    style: TextStyle(color: palette.textSecondary, fontSize: 13),
                   )
                 else ...[
                   _InfoLine(
@@ -332,7 +340,7 @@ class _InasxModuleBodyState extends State<InasxModuleBody> {
                 Text(
                   'Movimentação (submit_inx_ext)',
                   style: TextStyle(
-                    color: palette.textPrimary,
+                    color: palette.textBody,
                     fontWeight: FontWeight.w700,
                     fontSize: 15,
                   ),
@@ -340,10 +348,10 @@ class _InasxModuleBodyState extends State<InasxModuleBody> {
                 const SizedBox(height: 8),
                 TextField(
                   controller: _peerController,
-                  style: TextStyle(color: palette.textPrimary),
+                  style: TextStyle(color: palette.textBody),
                   decoration: InputDecoration(
                     labelText: 'peer_id',
-                    labelStyle: TextStyle(color: palette.textMuted),
+                    labelStyle: TextStyle(color: palette.textSecondary),
                     isDense: true,
                   ),
                 ),
@@ -353,10 +361,10 @@ class _InasxModuleBodyState extends State<InasxModuleBody> {
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  style: TextStyle(color: palette.textPrimary),
+                  style: TextStyle(color: palette.textBody),
                   decoration: InputDecoration(
                     labelText: 'amount',
-                    labelStyle: TextStyle(color: palette.textMuted),
+                    labelStyle: TextStyle(color: palette.textSecondary),
                     isDense: true,
                   ),
                 ),
@@ -364,10 +372,10 @@ class _InasxModuleBodyState extends State<InasxModuleBody> {
                 DropdownButtonFormField<String>(
                   initialValue: _txType,
                   dropdownColor: palette.modal,
-                  style: TextStyle(color: palette.textPrimary),
+                  style: TextStyle(color: palette.textBody),
                   decoration: InputDecoration(
                     labelText: 'tx_type',
-                    labelStyle: TextStyle(color: palette.textMuted),
+                    labelStyle: TextStyle(color: palette.textSecondary),
                     isDense: true,
                   ),
                   items: const [
@@ -404,7 +412,7 @@ class _InasxModuleBodyState extends State<InasxModuleBody> {
                 Text(
                   'Mineração (record_inx_mine)',
                   style: TextStyle(
-                    color: palette.textPrimary,
+                    color: palette.textBody,
                     fontWeight: FontWeight.w700,
                     fontSize: 15,
                   ),
@@ -412,30 +420,30 @@ class _InasxModuleBodyState extends State<InasxModuleBody> {
                 const SizedBox(height: 8),
                 TextField(
                   controller: _targetController,
-                  style: TextStyle(color: palette.textPrimary),
+                  style: TextStyle(color: palette.textBody),
                   decoration: InputDecoration(
                     labelText: 'target_id (id_inasx)',
-                    labelStyle: TextStyle(color: palette.textMuted),
+                    labelStyle: TextStyle(color: palette.textSecondary),
                     isDense: true,
                   ),
                 ),
                 const SizedBox(height: 8),
                 TextField(
                   controller: _hashController,
-                  style: TextStyle(color: palette.textPrimary),
+                  style: TextStyle(color: palette.textBody),
                   decoration: InputDecoration(
                     labelText: 'action_hash',
-                    labelStyle: TextStyle(color: palette.textMuted),
+                    labelStyle: TextStyle(color: palette.textSecondary),
                     isDense: true,
                   ),
                 ),
                 const SizedBox(height: 8),
                 TextField(
                   controller: _seedController,
-                  style: TextStyle(color: palette.textPrimary),
+                  style: TextStyle(color: palette.textBody),
                   decoration: InputDecoration(
                     labelText: 'client_seed',
-                    labelStyle: TextStyle(color: palette.textMuted),
+                    labelStyle: TextStyle(color: palette.textSecondary),
                     isDense: true,
                   ),
                 ),
@@ -445,10 +453,10 @@ class _InasxModuleBodyState extends State<InasxModuleBody> {
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  style: TextStyle(color: palette.textPrimary),
+                  style: TextStyle(color: palette.textBody),
                   decoration: InputDecoration(
                     labelText: 'reward',
-                    labelStyle: TextStyle(color: palette.textMuted),
+                    labelStyle: TextStyle(color: palette.textSecondary),
                     isDense: true,
                   ),
                 ),
@@ -477,7 +485,7 @@ class _InasxModuleBodyState extends State<InasxModuleBody> {
                 Text(
                   'Extrato inx_ext (${ext.length})',
                   style: TextStyle(
-                    color: palette.textPrimary,
+                    color: palette.textBody,
                     fontWeight: FontWeight.w700,
                     fontSize: 15,
                   ),
@@ -486,7 +494,7 @@ class _InasxModuleBodyState extends State<InasxModuleBody> {
                 if (ext.isEmpty)
                   Text(
                     'Sem registros em inx_ext.',
-                    style: TextStyle(color: palette.textMuted, fontSize: 13),
+                    style: TextStyle(color: palette.textSecondary, fontSize: 13),
                   )
                 else
                   ...ext.map(
@@ -495,7 +503,7 @@ class _InasxModuleBodyState extends State<InasxModuleBody> {
                       child: Text(
                         '#${e.id} [${e.txType}] ${e.amount} | ${e.ownerId} -> ${e.peerId} (tx:${e.txId})',
                         style: TextStyle(
-                          color: palette.textPrimary,
+                          color: palette.textBody,
                           fontSize: 12,
                         ),
                       ),
@@ -514,7 +522,7 @@ class _InasxModuleBodyState extends State<InasxModuleBody> {
                 Text(
                   'Minerações inx_mine (${mine.length})',
                   style: TextStyle(
-                    color: palette.textPrimary,
+                    color: palette.textBody,
                     fontWeight: FontWeight.w700,
                     fontSize: 15,
                   ),
@@ -523,7 +531,7 @@ class _InasxModuleBodyState extends State<InasxModuleBody> {
                 if (mine.isEmpty)
                   Text(
                     'Sem registros em inx_mine.',
-                    style: TextStyle(color: palette.textMuted, fontSize: 13),
+                    style: TextStyle(color: palette.textSecondary, fontSize: 13),
                   )
                 else
                   ...mine.map(
@@ -532,7 +540,7 @@ class _InasxModuleBodyState extends State<InasxModuleBody> {
                       child: Text(
                         '#${m.id} [${m.status}] reward:${m.reward} | seed:${m.clientSeed} | hash:${m.actionHash}',
                         style: TextStyle(
-                          color: palette.textPrimary,
+                          color: palette.textBody,
                           fontSize: 12,
                         ),
                       ),
@@ -569,7 +577,7 @@ class _InfoLine extends StatelessWidget {
             width: 112,
             child: Text(
               label,
-              style: TextStyle(color: palette.textMuted, fontSize: 12),
+              style: TextStyle(color: palette.textSecondary, fontSize: 12),
             ),
           ),
           Expanded(
@@ -577,7 +585,7 @@ class _InfoLine extends StatelessWidget {
               value,
               textAlign: TextAlign.end,
               style: TextStyle(
-                color: palette.textPrimary,
+                color: palette.textBody,
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
               ),
@@ -606,7 +614,7 @@ class _EnxosPanel extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFF111216),
+        color: palette.card,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: borderColor ?? palette.border),
       ),
