@@ -180,18 +180,18 @@ class CacheInasxRepository implements InasxRepository {
     }
   }
 
-  List> _decodeRowMaps(dynamic rawList) {
+    List<Map<String, dynamic>> _decodeRowMaps(dynamic rawList) {
     if (rawList is! List) {
       return const [];
     }
-    final result = >[];
+    final result = <Map<String, dynamic>>[];
     for (final item in rawList) {
       if (item is Map) {
         result.add(Map<String, dynamic>.from(item));
       }
     }
     return result;
-  }
+    }
 
   String _requireSession() {
     final session = cookie()?.trim();
