@@ -33,7 +33,7 @@ class MenuView extends StatelessWidget {
             style: TextStyle(color: palette.textPrimary),
           ),
           subtitle: Text(
-            'Inventário, troca e loja de obj.ah',
+            'Inventário, troca e loja de Objetos ActionHash',
             style: TextStyle(color: palette.textMuted),
           ),
         ),
