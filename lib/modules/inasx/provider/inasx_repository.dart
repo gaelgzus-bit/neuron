@@ -1,0 +1,199 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+import '../models/inasx_models.dart';
+
+abstract class InasxRepository {
+  Future<InasxSnapshot> fetchInasxSnapshot();
+
+  Future<void> submitTransfer({
+    required String idInasx,
+    required String peerId,
+    required String amount,
+    required String txType,
+  });
+
+  Future<void> recordMine({
+    required String targetId,
+    required String actionHash,
+    required String clientSeed,
+    required String reward,
+    String status,
+  });
+}
+
+class CacheInasxRepository implements InasxRepository {
+  CacheInasxRepository({
+    required this.cookie,
+    this.endpointUrl = 'https://tts.enxos.online/f/i1319.php',
+  });
+
+  /// Lê o cookie na hora do pedido (sessão ativa no enxOS).
+  final String? Function() cookie;
+  final String endpointUrl;
+
+  @override
+  Future<InasxSnapshot> fetchInasxSnapshot() async {
+    final session = _requireSession();
+
+    final response = await http
+        .post(
+          Uri.parse(endpointUrl),
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'Cookie': session,
+          },
+          body: {'action': 'get_inasx_snapshot'},
+        )
+        .timeout(const Duration(seconds: 20));
+
+    if (response.statusCode != 200) {
+      throw StateError('Falha ao carregar cache Inasx (${response.statusCode})');
+    }
+
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map) {
+      throw StateError('Resposta inválida do módulo Inasx');
+    }
+    if (decoded['success'] != true) {
+      throw StateError('${decoded['message'] ?? 'Falha ao carregar Inasx'}');
+    }
+
+    final uronMap = decoded['uron'] is Map
+        ? Map<String, dynamic>.from(decoded['uron'] as Map)
+        : null;
+    final metricsMap = decoded['metrics'] is Map
+        ? Map<String, dynamic>.from(decoded['metrics'] as Map)
+        : null;
+
+    final extList = _decodeMaps(decoded['ext'])
+        .map(InasxExtEntry.fromMap)
+        .toList();
+    final mineList = _decodeMaps(decoded['mine'])
+        .map(InasxMineEntry.fromMap)
+        .toList();
+
+    return InasxSnapshot(
+      profile: uronMap != null ? InasxUronProfile.fromMap(uronMap) : null,
+      metrics: metricsMap != null ? InasxMetrics.fromMap(metricsMap) : null,
+      extEntries: extList,
+      mineEntries: mineList,
+    );
+  }
+
+  @override
+  Future<void> submitTransfer({
+    required String idInasx,
+    required String peerId,
+    required String amount,
+    required String txType,
+  }) async {
+    final cleanId = idInasx.trim();
+    final cleanPeer = peerId.trim();
+    final cleanAmount = amount.trim();
+    final cleanType = txType.trim();
+
+    if (cleanId.isEmpty) {
+      throw StateError('Identificador id_inasx ausente.');
+    }
+    if (cleanPeer.isEmpty) {
+      throw StateError('Destino (peer_id) inválido.');
+    }
+    if (cleanAmount.isEmpty) {
+      throw StateError('Valor inválido para movimentação Inasx.');
+    }
+
+    final response = await http
+        .post(
+          Uri.parse(endpointUrl),
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'Cookie': _requireSession(),
+          },
+          body: {
+            'action': 'submit_inx_ext',
+            'id_inasx': cleanId,
+            'peer_id': cleanPeer,
+            'amount': cleanAmount,
+            'tx_type': cleanType.isEmpty ? 'transfer' : cleanType,
+          },
+        )
+        .timeout(const Duration(seconds: 20));
+
+    if (response.statusCode != 200) {
+      throw StateError(
+        'Falha ao registrar movimentação Inasx (${response.statusCode})',
+      );
+    }
+
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map) {
+      throw StateError('Resposta inválida ao registrar movimentação Inasx');
+    }
+    if (decoded['success'] != true) {
+      throw StateError(
+        '${decoded['message'] ?? 'Falha ao registrar movimentação Inasx'}',
+      );
+    }
+  }
+
+  @override
+  Future<void> recordMine({
+    required String targetId,
+    required String actionHash,
+    required String clientSeed,
+    required String reward,
+    String status = 'VALIDATED',
+  }) async {
+    final response = await http
+        .post(
+          Uri.parse(endpointUrl),
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'Cookie': _requireSession(),
+          },
+          body: {
+            'action': 'record_inx_mine',
+            'target_id': targetId.trim(),
+            'action_hash': actionHash.trim(),
+            'client_seed': clientSeed.trim(),
+            'reward': reward.trim(),
+            'status': status.trim().isEmpty ? 'VALIDATED' : status.trim(),
+          },
+        )
+        .timeout(const Duration(seconds: 20));
+
+    if (response.statusCode != 200) {
+      throw StateError(
+        'Falha ao registrar mineração Inasx (${response.statusCode})',
+      );
+    }
+
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map) {
+      throw StateError('Resposta inválida ao registrar mineração Inasx');
+    }
+    if (decoded['success'] != true) {
+      throw StateError(
+        '${decoded['message'] ?? 'Falha ao registrar mineração Inasx'}',
+      );
+    }
+  }
+
+  List> _decodeMaps(dynamic value) {
+    if (value is! List) return >[];
+    return value
+        .whereType()
+        .map((row) => Map<String, dynamic>.from(row))
+        .toList();
+  }
+
+  String _requireSession() {
+    final session = cookie()?.trim();
+    if (session == null || session.isEmpty) {
+      throw StateError('Sessão do Inasx ausente. Autentique novamente.');
+    }
+    return session;
+  }
+}
