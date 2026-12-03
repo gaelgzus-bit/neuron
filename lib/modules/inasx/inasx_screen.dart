@@ -6,6 +6,20 @@ import '../../core/enxos/enxos_theme.dart';
 import 'models/inasx_models.dart';
 import 'state/inasx_state.dart';
 
+EnxosPalette _resolvePalette(BuildContext context) {
+  final theme = Theme.of(context);
+  final ext = theme.extension<EnxosPalette>();
+  if (ext != null) return ext;
+  return const EnxosPalette(
+    background: Color(0xFF0B0C10),
+    surface: Color(0xFF111216),
+    modal: Color(0xFF181A20),
+    border: Color(0xFF262932),
+    textPrimary: Colors.white,
+    textMuted: Color(0xFF9AA1B2),
+  );
+}
+
 class InasxScreen extends StatelessWidget {
   const InasxScreen({
     required this.onLauncherTap,
@@ -33,7 +47,7 @@ class _InasxMissingStateBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = EnxosTheme.of(context);
+    final palette = _resolvePalette(context);
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(20),
@@ -159,7 +173,7 @@ class _InasxModuleBodyState extends State<InasxModuleBody> {
 
   @override
   Widget build(BuildContext context) {
-    final palette = EnxosTheme.of(context);
+    final palette = _resolvePalette(context);
     final InasxUronProfile? profile = _s.profile;
     final InasxMetrics? metrics = _s.metrics;
     final List<InasxExtEntry> ext = _s.extEntries;

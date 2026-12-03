@@ -25,17 +25,17 @@ class InasxUronProfile {
     int toInt(dynamic v, {int fallback = 0}) {
       if (v is int) return v;
       if (v is num) return v.toInt();
-      return int.tryParse('${v ?? ''}') ?? fallback;
+      return int.tryParse('$v') ?? fallback;
     }
 
     double toDouble(dynamic v, {double fallback = 0.0}) {
       if (v is double) return v;
       if (v is num) return v.toDouble();
-      return double.tryParse('${v ?? ''}') ?? fallback;
+      return double.tryParse('$v') ?? fallback;
     }
 
     DateTime? parseTs(dynamic v) {
-      if (v == null || '${v}'.isEmpty) return null;
+      if (v == null || '$v'.isEmpty) return null;
       if (v is DateTime) return v;
       return DateTime.tryParse('$v');
     }
@@ -116,13 +116,13 @@ class InasxExtEntry {
     int toInt(dynamic v) {
       if (v is int) return v;
       if (v is num) return v.toInt();
-      return int.tryParse('${v ?? ''}') ?? 0;
+      return int.tryParse('$v') ?? 0;
     }
 
     double toDouble(dynamic v) {
       if (v is double) return v;
       if (v is num) return v.toDouble();
-      return double.tryParse('${v ?? ''}') ?? 0.0;
+      return double.tryParse('$v') ?? 0.0;
     }
 
     return InasxExtEntry(
@@ -163,13 +163,13 @@ class InasxMineEntry {
     int toInt(dynamic v) {
       if (v is int) return v;
       if (v is num) return v.toInt();
-      return int.tryParse('${v ?? ''}') ?? 0;
+      return int.tryParse('$v') ?? 0;
     }
 
     double toDouble(dynamic v) {
       if (v is double) return v;
       if (v is num) return v.toDouble();
-      return double.tryParse('${v ?? ''}') ?? 0.0;
+      return double.tryParse('$v') ?? 0.0;
     }
 
     return InasxMineEntry(

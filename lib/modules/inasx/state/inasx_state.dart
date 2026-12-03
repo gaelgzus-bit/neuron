@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 
-import '../data/inasx_repository.dart';
 import '../models/inasx_models.dart';
+import '../provider/inasx_repository.dart';
 
 class InasxState extends ChangeNotifier {
   InasxState({required InasxRepository repository}) : _repository = repository;

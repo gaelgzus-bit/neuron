@@ -67,12 +67,10 @@ class CacheInasxRepository implements InasxRepository {
         ? Map<String, dynamic>.from(decoded['metrics'] as Map)
         : null;
 
-    final extList = _decodeMaps(decoded['ext'])
-        .map(InasxExtEntry.fromMap)
-        .toList();
-    final mineList = _decodeMaps(decoded['mine'])
-        .map(InasxMineEntry.fromMap)
-        .toList();
+    final extList =
+        _decodeMaps(decoded['ext']).map(InasxExtEntry.fromMap).toList();
+    final mineList =
+        _decodeMaps(decoded['mine']).map(InasxMineEntry.fromMap).toList();
 
     return InasxSnapshot(
       profile: uronMap != null ? InasxUronProfile.fromMap(uronMap) : null,
