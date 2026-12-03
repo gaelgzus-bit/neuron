@@ -1,6 +1,9 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/enxos/enxos_theme.dart';
+import '../media/pixel_image.dart';
 import '../models/obj_ah_item.dart';
 import '../widgets/day_section.dart';
 import '../widgets/obj_tile.dart';
@@ -72,56 +75,26 @@ class InventoryView extends StatelessWidget {
                   )
                 : GridView.builder(
                     physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 120),
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 120),
                     gridDelegate:
                         const SliverGridDelegateWithFixedCrossAxisCount(
                           crossAxisCount: 3,
-                          mainAxisSpacing: 6,
-                          crossAxisSpacing: 6,
+                          crossAxisSpacing: 10,
+                          mainAxisSpacing: 10,
                           childAspectRatio: 1,
                         ),
                     itemCount: piles.length,
                     itemBuilder: (context, index) {
                       final pile = piles[index];
-                      return Stack(
-                        children: [
-                          ObjTile(
-                            item: pile.sample,
-                            palette: palette,
-                            onExecute: onExecute,
-                          ),
-                          if (pile.qty > 1)
-                            Positioned(
-                              top: 6,
-                              right: 6,
-                              child: IgnorePointer(
-                                child: Container(
-                                  constraints: const BoxConstraints(
-                                    minWidth: 22,
-                                    minHeight: 22,
-                                  ),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 5,
-                                  ),
-                                  alignment: Alignment.center,
-                                  decoration: const BoxDecoration(
-                                    color: Color(0xFF0F766E),
-                                    borderRadius: BorderRadius.all(
-                                      Radius.circular(11),
-                                    ),
-                                  ),
-                                  child: Text(
-                                    '${pile.qty}',
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
+                      final sampleItem = pile.sample;
+                      final resolvedName = _resolveName(sampleItem);
+
+                      return _InventoryPixelCard(
+                        item: sampleItem,
+                        resolvedName: resolvedName,
+                        qty: pile.qty,
+                        palette: palette,
+                        onExecute: onExecute,
                       );
                     },
                   ),
@@ -147,6 +120,21 @@ class InventoryView extends StatelessWidget {
       ),
     ),
   );
+
+  String _resolveName(ObjAhItem item) {
+    final source = item.contentJson;
+    if (source == null || source.isEmpty) return 'obj.ah';
+    try {
+      final decoded = jsonDecode(source);
+      if (decoded is Map) {
+        final name = decoded['name']?.toString().trim() ?? '';
+        if (name.isNotEmpty) return name;
+      }
+    } on FormatException {
+      return 'obj.ah';
+    }
+    return 'obj.ah';
+  }
 
   List<_Pile> _pileByPlanted(List<ObjAhItem> list) {
     final order = <String>[];
@@ -196,6 +184,80 @@ class InventoryView extends StatelessWidget {
     order.addAll(rest);
 
     return order.map((label) => MapEntry(label, map[label]!)).toList();
+  }
+}
+
+class _InventoryPixelCard extends StatelessWidget {
+  const _InventoryPixelCard({
+    required this.item,
+    required this.resolvedName,
+    required this.qty,
+    required this.palette,
+    required this.onExecute,
+  });
+
+  final ObjAhItem item;
+  final String resolvedName;
+  final int qty;
+  final EnxosPalette palette;
+  final ObjAhExecuteCallback onExecute;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(12);
+
+    return SizedBox.expand(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Material(
+            color: const Color(0xFF111216),
+            shape: RoundedRectangleBorder(
+              borderRadius: radius,
+              side: BorderSide(color: palette.border),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => onExecute(item),
+              child: SizedBox.expand(
+                child: PixelImage(imagePixel: item.imagePixel),
+              ),
+            ),
+          ),
+          if (qty > 1)
+            Positioned(
+              top: 6,
+              right: 6,
+              child: IgnorePointer(
+                child: Container(
+                  constraints: const BoxConstraints(
+                    minWidth: 22,
+                    minHeight: 22,
+                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0F766E),
+                    borderRadius: BorderRadius.circular(11),
+                    border: Border.all(
+                      color: const Color(0xFF111216),
+                      width: 1.5,
+                    ),
+                  ),
+                  child: Text(
+                    '$qty',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 }
 
