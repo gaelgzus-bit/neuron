@@ -25,8 +25,8 @@ class InasxScreen extends StatelessWidget {
     final activeRoute = context.watch<EnxRouter>().active;
     final payRoute =
         activeRoute?.module == EnxModule.inasx && activeRoute?.action == 'pay'
-        ? activeRoute
-        : null;
+            ? activeRoute
+            : null;
 
     return ModuleHomeScreen(
       module: EnxModule.inasx,
@@ -152,10 +152,10 @@ class _InasxModuleBodyState extends State<InasxModuleBody> {
   @override
   Widget build(BuildContext context) {
     final palette = EnxosTheme.paletteOf(context);
-    final InasxUronProfile? profile = _s.profile;
-    final InasxMetrics? metrics = _s.metrics;
-    final List<InasxExtEntry> ext = _s.extEntries;
-    final List<InasxMineEntry> mine = _s.mineEntries;
+    final profile = _s.profile;
+    final metrics = _s.metrics;
+    final ext = _s.extEntries;
+    final mine = _s.mineEntries;
     final busy = _s.loading || _submitting;
 
     return RefreshIndicator(
@@ -183,7 +183,6 @@ class _InasxModuleBodyState extends State<InasxModuleBody> {
             ),
             const SizedBox(height: 10),
           ],
-
           _EnxosPanel(
             palette: palette,
             child: Column(
@@ -249,7 +248,6 @@ class _InasxModuleBodyState extends State<InasxModuleBody> {
             ),
           ),
           const SizedBox(height: 10),
-
           _EnxosPanel(
             palette: palette,
             child: Column(
@@ -270,21 +268,9 @@ class _InasxModuleBodyState extends State<InasxModuleBody> {
                     style: TextStyle(color: palette.textMuted, fontSize: 13),
                   )
                 else ...[
-                  _InfoLine(
-                    label: 'supply',
-                    value: metrics.supply,
-                    palette: palette,
-                  ),
-                  _InfoLine(
-                    label: 'moved',
-                    value: metrics.moved,
-                    palette: palette,
-                  ),
-                  _InfoLine(
-                    label: 'burned',
-                    value: metrics.burned,
-                    palette: palette,
-                  ),
+                  _InfoLine(label: 'supply', value: metrics.supply, palette: palette),
+                  _InfoLine(label: 'moved', value: metrics.moved, palette: palette),
+                  _InfoLine(label: 'burned', value: metrics.burned, palette: palette),
                   _InfoLine(
                     label: 'emitted_proof',
                     value: metrics.emittedProof,
@@ -305,7 +291,6 @@ class _InasxModuleBodyState extends State<InasxModuleBody> {
             ),
           ),
           const SizedBox(height: 10),
-
           _EnxosPanel(
             palette: palette,
             child: Column(
@@ -352,6 +337,7 @@ class _InasxModuleBodyState extends State<InasxModuleBody> {
                   items: const [
                     DropdownMenuItem(value: 'transfer', child: Text('transfer')),
                     DropdownMenuItem(value: 'burn', child: Text('burn')),
+                    DropdownMenuItem(value: 'sale', child: Text('sale')),
                     DropdownMenuItem(value: 'pay', child: Text('pay')),
                   ],
                   onChanged: (v) {
@@ -370,7 +356,6 @@ class _InasxModuleBodyState extends State<InasxModuleBody> {
             ),
           ),
           const SizedBox(height: 10),
-
           _EnxosPanel(
             palette: palette,
             child: Column(
@@ -435,7 +420,6 @@ class _InasxModuleBodyState extends State<InasxModuleBody> {
             ),
           ),
           const SizedBox(height: 10),
-
           _EnxosPanel(
             palette: palette,
             child: Column(
@@ -460,11 +444,8 @@ class _InasxModuleBodyState extends State<InasxModuleBody> {
                     (e) => Padding(
                       padding: const EdgeInsets.symmetric(vertical: 4),
                       child: Text(
-                        '#${e.id} [${e.txType}] ${e.amount} | ${e.ownerId} -> ${e.peerId} (tx:${e.txId})',
-                        style: TextStyle(
-                          color: palette.textBody,
-                          fontSize: 12,
-                        ),
+                        '#\( {e.id} [ \){e.txType}] ${e.amount} | ${e.ownerId} -> \( {e.peerId} (tx: \){e.txId})',
+                        style: TextStyle(color: palette.textBody, fontSize: 12),
                       ),
                     ),
                   ),
@@ -472,7 +453,6 @@ class _InasxModuleBodyState extends State<InasxModuleBody> {
             ),
           ),
           const SizedBox(height: 10),
-
           _EnxosPanel(
             palette: palette,
             child: Column(
@@ -497,11 +477,8 @@ class _InasxModuleBodyState extends State<InasxModuleBody> {
                     (m) => Padding(
                       padding: const EdgeInsets.symmetric(vertical: 4),
                       child: Text(
-                        '#${m.id} [${m.status}] reward:${m.reward} | seed:${m.clientSeed} | hash:${m.actionHash}',
-                        style: TextStyle(
-                          color: palette.textBody,
-                          fontSize: 12,
-                        ),
+                        '#\( {m.id} [ \){m.status}] reward:\( {m.reward} | seed: \){m.clientSeed} | hash:${m.actionHash}',
+                        style: TextStyle(color: palette.textBody, fontSize: 12),
                       ),
                     ),
                   ),
@@ -578,7 +555,7 @@ class _InasxPayRoutePanelState extends State<_InasxPayRoutePanel> {
       if (state.profile == null) {
         await state.load();
       }
-      if (state.balance <= 0) {
+      if ((state.profile?.inx ?? 0) <= 0) {
         throw StateError('Saldo Inasx insuficiente ou perfil não carregado.');
       }
 
@@ -596,17 +573,12 @@ class _InasxPayRoutePanelState extends State<_InasxPayRoutePanel> {
             : 'Pagamento concluído · $idaction',
       );
 
-      // Volta à origem (ActionHash) se veio da loja
-      final origin = (route.params['origin_return'] ?? '').trim();
-      if (origin == 'actionHash' || origin == 'actionhash') {
+      final origin = (route.params['origin_return'] ?? '').trim().toLowerCase();
+      if (origin == 'actionhash') {
         await router.open(
-          EnxRoute(
+          const EnxRoute(
             module: EnxModule.actionHash,
             action: 'home',
-            params: {
-              if (idaction.isNotEmpty) 'idaction': idaction,
-              'paid': '1',
-            },
           ),
         );
       } else {
@@ -637,7 +609,7 @@ class _InasxPayRoutePanelState extends State<_InasxPayRoutePanel> {
               fontWeight: FontWeight.w700,
             ),
           ),
-          const SizedBox(height: 8),
+         const SizedBox(height: 8),
           _InfoLine(
             label: 'idaction',
             value: route.idaction ?? '—',
@@ -676,6 +648,49 @@ class _InasxPayRoutePanelState extends State<_InasxPayRoutePanel> {
     );
   }
 }
+
+class _InfoLine extends StatelessWidget {
+  const _InfoLine({
+    required this.label,
+    required this.value,
+    required this.palette,
+  });
+
+  final String label;
+  final String value;
+  final EnxosPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 112,
+            child: Text(
+              label,
+              style: TextStyle(color: palette.textSecondary, fontSize: 12),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: TextStyle(
+                color: palette.textBody,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _EnxosPanel extends StatelessWidget {
   const _EnxosPanel({
     required this.palette,

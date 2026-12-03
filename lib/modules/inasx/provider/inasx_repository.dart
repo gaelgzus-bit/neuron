@@ -5,7 +5,7 @@ import 'package:http/http.dart' as http;
 import '../models/inasx_models.dart';
 
 abstract class InasxRepository {
-  Future<String> resolveIdInx(String idPub);
+  Future<InasxSnapshot> fetchInasxSnapshot();
 
   Future<void> submitTransfer({
     required String idInasx,
@@ -21,6 +21,8 @@ abstract class InasxRepository {
     required String reward,
     String status,
   });
+
+  Future<String> resolveIdInx(String idPub);
 }
 
 class CacheInasxRepository implements InasxRepository {
@@ -32,51 +34,6 @@ class CacheInasxRepository implements InasxRepository {
   final String? Function() cookie;
   final String endpointUrl;
 
-  @override
-Future<String> resolveIdInx(String idPub) async {
-  final clean = idPub.trim();
-  if (clean.isEmpty) {
-    throw StateError('id_pub do vendedor ausente.');
-  }
-
-  // Já parece id_inasx (mais longo que id_pub de 12)
-  if (clean.length > 12) {
-    return clean;
-  }
-
-  final response = await http
-      .post(
-        Uri.parse(endpointUrl),
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded',
-          'Cookie': _requireSession(),
-        },
-        body: {
-          'action': 'resolve_id_inx',
-          'id_pub': clean,
-        },
-      )
-      .timeout(const Duration(seconds: 20));
-
-  if (response.statusCode != 200) {
-    throw StateError(
-      'Falha ao resolver id_inx (${response.statusCode}): ${response.body}',
-    );
-  }
-
-  final decoded = jsonDecode(response.body);
-  if (decoded is! Map || decoded['success'] != true) {
-    throw StateError(
-      '${decoded is Map ? decoded['message'] : null ?? 'Não foi possível resolver o vendedor'}',
-    );
-  }
-
-  final idInx = '${decoded['id_inx'] ?? ''}'.trim();
-  if (idInx.isEmpty) {
-    throw StateError('id_inx vazio na resposta.');
-  }
-  return idInx;
-}
   @override
   Future<InasxSnapshot> fetchInasxSnapshot() async {
     final session = _requireSession();
@@ -93,7 +50,9 @@ Future<String> resolveIdInx(String idPub) async {
         .timeout(const Duration(seconds: 20));
 
     if (response.statusCode != 200) {
-      _throwHttpFailure(response, 'carregar cache Inasx');
+      throw StateError(
+        'Falha ao carregar cache Inasx (${response.statusCode}): ${response.body}',
+      );
     }
 
     final decoded = jsonDecode(response.body);
@@ -111,12 +70,10 @@ Future<String> resolveIdInx(String idPub) async {
         ? Map<String, dynamic>.from(decoded['metrics'] as Map)
         : null;
 
-    final extList = _decodeRowMaps(decoded['ext'])
-        .map(InasxExtEntry.fromMap)
-        .toList();
-    final mineList = _decodeRowMaps(decoded['mine'])
-        .map(InasxMineEntry.fromMap)
-        .toList();
+    final extList =
+        _decodeRowMaps(decoded['ext']).map(InasxExtEntry.fromMap).toList();
+    final mineList =
+        _decodeRowMaps(decoded['mine']).map(InasxMineEntry.fromMap).toList();
 
     return InasxSnapshot(
       profile: uronMap != null ? InasxUronProfile.fromMap(uronMap) : null,
@@ -166,7 +123,9 @@ Future<String> resolveIdInx(String idPub) async {
         .timeout(const Duration(seconds: 20));
 
     if (response.statusCode != 200) {
-      _throwHttpFailure(response, 'registrar movimentação Inasx');
+      throw StateError(
+        'Falha ao registrar movimentação Inasx (${response.statusCode}): ${response.body}',
+      );
     }
 
     final decoded = jsonDecode(response.body);
@@ -207,7 +166,9 @@ Future<String> resolveIdInx(String idPub) async {
         .timeout(const Duration(seconds: 20));
 
     if (response.statusCode != 200) {
-      _throwHttpFailure(response, 'registrar mineração Inasx');
+      throw StateError(
+        'Falha ao registrar mineração Inasx (${response.statusCode}): ${response.body}',
+      );
     }
 
     final decoded = jsonDecode(response.body);
@@ -221,7 +182,53 @@ Future<String> resolveIdInx(String idPub) async {
     }
   }
 
-    List<Map<String, dynamic>> _decodeRowMaps(dynamic rawList) {
+  @override
+  Future<String> resolveIdInx(String idPub) async {
+    final clean = idPub.trim();
+    if (clean.isEmpty) {
+      throw StateError('id_pub do vendedor ausente.');
+    }
+
+    if (clean.length > 12) {
+      return clean;
+    }
+
+    final response = await http
+        .post(
+          Uri.parse(endpointUrl),
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'Cookie': _requireSession(),
+          },
+          body: {
+            'action': 'resolve_id_inx',
+            'id_pub': clean,
+          },
+        )
+        .timeout(const Duration(seconds: 20));
+
+    if (response.statusCode != 200) {
+      throw StateError(
+        'Falha ao resolver id_inx (${response.statusCode}): ${response.body}',
+      );
+    }
+
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map || decoded['success'] != true) {
+      final message = decoded is Map
+          ? '${decoded['message'] ?? 'Não foi possível resolver o vendedor'}'
+          : 'Não foi possível resolver o vendedor';
+      throw StateError(message);
+    }
+
+    final idInx = '${decoded['id_inx'] ?? ''}'.trim();
+    if (idInx.isEmpty) {
+      throw StateError('id_inx vazio na resposta.');
+    }
+    return idInx;
+  }
+
+  List<Map<String, dynamic>> _decodeRowMaps(dynamic rawList) {
     if (rawList is! List) {
       return const [];
     }
@@ -232,7 +239,7 @@ Future<String> resolveIdInx(String idPub) async {
       }
     }
     return result;
-    }
+  }
 
   String _requireSession() {
     final session = cookie()?.trim();
@@ -240,35 +247,5 @@ Future<String> resolveIdInx(String idPub) async {
       throw StateError('Sessão do Inasx ausente. Autentique novamente.');
     }
     return session;
-  }
-
-  Never _throwHttpFailure(http.Response response, String operation) {
-    final details = <String>[];
-    try {
-      final decoded = jsonDecode(response.body);
-      if (decoded is Map) {
-        final message = decoded['message']?.toString().trim();
-        final error = decoded['error']?.toString().trim();
-        final file = decoded['file']?.toString().trim();
-        final line = decoded['line']?.toString().trim();
-
-        if (message != null && message.isNotEmpty) details.add(message);
-        if (error != null && error.isNotEmpty) details.add(error);
-        if ((file != null && file.isNotEmpty) ||
-            (line != null && line.isNotEmpty)) {
-          details.add(
-            '${file?.isNotEmpty == true ? file : 'backend'}'
-            '${line?.isNotEmpty == true ? ':$line' : ''}',
-          );
-        }
-      }
-    } on FormatException {
-      // Some gateway errors return HTML or an empty response instead of JSON.
-    }
-
-    final suffix = details.isEmpty ? '' : ': ${details.join(' — ')}';
-    throw StateError(
-      'Falha ao $operation (${response.statusCode})$suffix',
-    );
   }
 }
