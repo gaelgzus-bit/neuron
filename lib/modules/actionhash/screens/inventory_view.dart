@@ -218,7 +218,7 @@ class _InventoryPixelCard extends StatelessWidget {
             ),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
-              onTap: () => onExecute(item),
+              onTap: () => onExecute(context, item),
               child: SizedBox.expand(
                 child: PixelImage(imagePixel: item.imagePixel),
               ),
