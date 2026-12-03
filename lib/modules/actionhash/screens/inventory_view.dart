@@ -34,6 +34,7 @@ class InventoryView extends StatelessWidget {
         ? items
         : items.where((item) => item.typeobj == typeFilter).toList();
     final sections = dateMode ? _groupByDay(filtered) : const [];
+    final piles = dateMode ? const <_Pile>[] : _pileByPlanted(filtered);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -64,7 +65,7 @@ class InventoryView extends StatelessWidget {
                               )
                               .toList(),
                   )
-                : filtered.isEmpty
+                : piles.isEmpty
                 ? ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
                     children: [_emptyState()],
@@ -79,13 +80,50 @@ class InventoryView extends StatelessWidget {
                           crossAxisSpacing: 6,
                           childAspectRatio: 1,
                         ),
-                    itemCount: filtered.length,
-                    itemBuilder: (context, index) =>
-                        ObjTile(
-                          item: filtered[index],
-                          palette: palette,
-                          onExecute: onExecute,
-                        ),
+                    itemCount: piles.length,
+                    itemBuilder: (context, index) {
+                      final pile = piles[index];
+                      return Stack(
+                        children: [
+                          ObjTile(
+                            item: pile.sample,
+                            palette: palette,
+                            onExecute: onExecute,
+                          ),
+                          if (pile.qty > 1)
+                            Positioned(
+                              top: 6,
+                              right: 6,
+                              child: IgnorePointer(
+                                child: Container(
+                                  constraints: const BoxConstraints(
+                                    minWidth: 22,
+                                    minHeight: 22,
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 5,
+                                  ),
+                                  alignment: Alignment.center,
+                                  decoration: const BoxDecoration(
+                                    color: Color(0xFF0F766E),
+                                    borderRadius: BorderRadius.all(
+                                      Radius.circular(11),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    '${pile.qty}',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      );
+                    },
                   ),
           ),
         ),
@@ -110,9 +148,25 @@ class InventoryView extends StatelessWidget {
     ),
   );
 
-  List<MapEntry<String, List<ObjAhItem>>> _groupByDay(
-    List<ObjAhItem> list,
-  ) {
+  List<_Pile> _pileByPlanted(List<ObjAhItem> list) {
+    final order = <String>[];
+    final buckets = <String, List<ObjAhItem>>{};
+
+    for (final item in list) {
+      final planted = item.planted?.trim() ?? '';
+      final key = planted.isEmpty || planted == 'false'
+          ? 'solo:${item.idaction}'
+          : planted;
+      buckets.putIfAbsent(key, () {
+        order.add(key);
+        return <ObjAhItem>[];
+      }).add(item);
+    }
+
+    return [for (final key in order) _Pile(buckets[key]!)];
+  }
+
+  List<MapEntry<String, List<ObjAhItem>>> _groupByDay(List<ObjAhItem> list) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final yesterday = today.subtract(const Duration(days: 1));
@@ -128,11 +182,10 @@ class InventoryView extends StatelessWidget {
           ? 'Today'
           : date == yesterday
           ? 'Yesterday'
-          : '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
+          : '\( {date.day.toString().padLeft(2, '0')}/ \){date.month.toString().padLeft(2, '0')}/${date.year}';
       map.putIfAbsent(label, () => []).add(item);
     }
 
-    // Ordem: Today, Yesterday, depois datas mais recentes.
     final order = <String>[];
     if (map.containsKey('Today')) order.add('Today');
     if (map.containsKey('Yesterday')) order.add('Yesterday');
@@ -144,4 +197,13 @@ class InventoryView extends StatelessWidget {
 
     return order.map((label) => MapEntry(label, map[label]!)).toList();
   }
+}
+
+class _Pile {
+  _Pile(this.items);
+
+  final List<ObjAhItem> items;
+
+  ObjAhItem get sample => items.first;
+  int get qty => items.length;
 }

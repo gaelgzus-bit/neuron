@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -48,6 +49,7 @@ class StoreView extends StatelessWidget {
               crossAxisCount: 3,
               crossAxisSpacing: 10,
               mainAxisSpacing: 10,
+              childAspectRatio: 0.78,
             ),
             itemCount: listedItems.length,
             itemBuilder: (context, index) => _StorePixelTile(
@@ -65,6 +67,7 @@ class StoreView extends StatelessWidget {
 
   void _showDetails(BuildContext context, ObjAhItem item) {
     final router = context.read<EnxRouter>();
+    final name = _nameOf(item);
 
     showModalBottomSheet<void>(
       context: context,
@@ -99,7 +102,8 @@ class StoreView extends StatelessWidget {
                 ),
                 const SizedBox(height: 18),
                 Text(
-                  'obj.ah à venda',
+                  name,
+                  textAlign: TextAlign.center,
                   style: TextStyle(
                     color: palette.textPrimary,
                     fontSize: 20,
@@ -108,18 +112,8 @@ class StoreView extends StatelessWidget {
                 ),
                 const SizedBox(height: 12),
                 _StoreDetailRow(
-                  label: 'idaction',
-                  value: item.idaction,
-                  palette: palette,
-                ),
-                _StoreDetailRow(
                   label: 'typeobj',
                   value: item.typeobj,
-                  palette: palette,
-                ),
-                _StoreDetailRow(
-                  label: 'Vendedor',
-                  value: item.owner,
                   palette: palette,
                 ),
                 _StoreDetailRow(
@@ -147,6 +141,7 @@ class StoreView extends StatelessWidget {
                             'price': item.salePrice,
                             'seller': item.owner,
                             'planted': item.planted ?? '',
+                            'name': name,
                             'return': 'actionHash',
                           },
                         ),
@@ -168,6 +163,21 @@ class StoreView extends StatelessWidget {
       ),
     );
   }
+
+  String _nameOf(ObjAhItem item) {
+    final source = item.contentJson;
+    if (source == null || source.isEmpty) return 'obj.ah';
+    try {
+      final decoded = jsonDecode(source);
+      if (decoded is Map) {
+        final name = decoded['name']?.toString().trim() ?? '';
+        if (name.isNotEmpty) return name;
+      }
+    } on FormatException {
+      return 'obj.ah';
+    }
+    return 'obj.ah';
+  }
 }
 
 class _StorePixelTile extends StatelessWidget {
@@ -184,73 +194,34 @@ class _StorePixelTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(12);
-    return Material(
-      color: const Color(0xFF111216),
-      shape: RoundedRectangleBorder(
-        borderRadius: radius,
-        side: BorderSide(color: palette.border),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            PixelImage(imagePixel: item.imagePixel),
-            Positioned(
-              left: 7,
-              top: 7,
-              right: 7,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.62),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  child: Text(
-                    item.idaction,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ),
+    return Column(
+      children: [
+        Expanded(
+          child: Material(
+            color: const Color(0xFF111216),
+            shape: RoundedRectangleBorder(
+              borderRadius: radius,
+              side: BorderSide(color: palette.border),
             ),
-            Positioned(
-              right: 7,
-              bottom: 7,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.62),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  child: Text(
-                    item.salePrice,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onTap,
+              child: PixelImage(imagePixel: item.imagePixel),
             ),
-          ],
+          ),
         ),
-      ),
+        const SizedBox(height: 6),
+        Text(
+          item.salePrice,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: palette.textPrimary,
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ],
     );
   }
 }
