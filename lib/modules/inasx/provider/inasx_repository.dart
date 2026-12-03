@@ -29,7 +29,6 @@ class CacheInasxRepository implements InasxRepository {
     this.endpointUrl = 'https://tts.enxos.online/f/i1319.php',
   });
 
-  /// Lê o cookie na hora do pedido (sessão ativa no enxOS).
   final String? Function() cookie;
   final String endpointUrl;
 
@@ -67,8 +66,12 @@ class CacheInasxRepository implements InasxRepository {
         ? Map<String, dynamic>.from(decoded['metrics'] as Map)
         : null;
 
-    final extList = _decodeMaps(decoded['ext']).map(InasxExtEntry.fromMap).toList();
-    final mineList = _decodeMaps(decoded['mine']).map(InasxMineEntry.fromMap).toList();
+    final extList = _decodeRowMaps(decoded['ext'])
+        .map(InasxExtEntry.fromMap)
+        .toList();
+    final mineList = _decodeRowMaps(decoded['mine'])
+        .map(InasxMineEntry.fromMap)
+        .toList();
 
     return InasxSnapshot(
       profile: uronMap != null ? InasxUronProfile.fromMap(uronMap) : null,
@@ -177,12 +180,17 @@ class CacheInasxRepository implements InasxRepository {
     }
   }
 
-  List> _decodeMaps(dynamic value) {
-    if (value is! List) return >[];
-    return value
-        .whereType()
-        .map((row) => Map<String, dynamic>.from(row))
-        .toList();
+  List> _decodeRowMaps(dynamic rawList) {
+    if (rawList is! List) {
+      return const [];
+    }
+    final result = >[];
+    for (final item in rawList) {
+      if (item is Map) {
+        result.add(Map<String, dynamic>.from(item));
+      }
+    }
+    return result;
   }
 
   String _requireSession() {
