@@ -182,7 +182,7 @@ class InventoryView extends StatelessWidget {
           ? 'Today'
           : date == yesterday
           ? 'Yesterday'
-          : '\( {date.day.toString().padLeft(2, '0')}/ \){date.month.toString().padLeft(2, '0')}/${date.year}';
+          : '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
       map.putIfAbsent(label, () => []).add(item);
     }
 
