@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../../../core/enxos/enxos_theme.dart';
-import '../media/pixel_image.dart';
 import '../models/obj_ah_item.dart';
 import '../widgets/day_section.dart';
 import '../widgets/obj_tile.dart';
@@ -86,15 +85,54 @@ class InventoryView extends StatelessWidget {
                     itemCount: piles.length,
                     itemBuilder: (context, index) {
                       final pile = piles[index];
-                      final sampleItem = pile.sample;
-                      final resolvedName = _resolveName(sampleItem);
+                      final sample = pile.sample;
+                      final itemName = _nameOf(sample);
 
-                      return _InventoryPixelCard(
-                        item: sampleItem,
-                        resolvedName: resolvedName,
-                        qty: pile.qty,
-                        palette: palette,
-                        onExecute: onExecute,
+                      return Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Semantics(
+                            label: itemName,
+                            child: ObjTile(
+                              item: sample,
+                              palette: palette,
+                              onExecute: onExecute,
+                            ),
+                          ),
+                          if (pile.qty > 1)
+                            Positioned(
+                              top: 6,
+                              right: 6,
+                              child: IgnorePointer(
+                                child: Container(
+                                  constraints: const BoxConstraints(
+                                    minWidth: 22,
+                                    minHeight: 22,
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                  ),
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF0F766E),
+                                    borderRadius: BorderRadius.circular(11),
+                                    border: Border.all(
+                                      color: const Color(0xFF111216),
+                                      width: 1.5,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    '${pile.qty}',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
                       );
                     },
                   ),
@@ -121,7 +159,7 @@ class InventoryView extends StatelessWidget {
     ),
   );
 
-  String _resolveName(ObjAhItem item) {
+  String _nameOf(ObjAhItem item) {
     final source = item.contentJson;
     if (source == null || source.isEmpty) return 'obj.ah';
     try {
@@ -184,80 +222,6 @@ class InventoryView extends StatelessWidget {
     order.addAll(rest);
 
     return order.map((label) => MapEntry(label, map[label]!)).toList();
-  }
-}
-
-class _InventoryPixelCard extends StatelessWidget {
-  const _InventoryPixelCard({
-    required this.item,
-    required this.resolvedName,
-    required this.qty,
-    required this.palette,
-    required this.onExecute,
-  });
-
-  final ObjAhItem item;
-  final String resolvedName;
-  final int qty;
-  final EnxosPalette palette;
-  final ObjAhExecuteCallback onExecute;
-
-  @override
-  Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(12);
-
-    return SizedBox.expand(
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Material(
-            color: const Color(0xFF111216),
-            shape: RoundedRectangleBorder(
-              borderRadius: radius,
-              side: BorderSide(color: palette.border),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: () => onExecute(item, null),
-              child: SizedBox.expand(
-                child: PixelImage(imagePixel: item.imagePixel),
-              ),
-            ),
-          ),
-          if (qty > 1)
-            Positioned(
-              top: 6,
-              right: 6,
-              child: IgnorePointer(
-                child: Container(
-                  constraints: const BoxConstraints(
-                    minWidth: 22,
-                    minHeight: 22,
-                  ),
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF0F766E),
-                    borderRadius: BorderRadius.circular(11),
-                    border: Border.all(
-                      color: const Color(0xFF111216),
-                      width: 1.5,
-                    ),
-                  ),
-                  child: Text(
-                    '$qty',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
   }
 }
 
