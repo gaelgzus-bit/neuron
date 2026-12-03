@@ -48,7 +48,7 @@ class CacheInasxRepository implements InasxRepository {
         .timeout(const Duration(seconds: 20));
 
     if (response.statusCode != 200) {
-      throw StateError('Falha ao carregar cache Inasx (${response.statusCode})');
+      _throwHttpFailure(response, 'carregar cache Inasx');
     }
 
     final decoded = jsonDecode(response.body);
@@ -121,9 +121,7 @@ class CacheInasxRepository implements InasxRepository {
         .timeout(const Duration(seconds: 20));
 
     if (response.statusCode != 200) {
-      throw StateError(
-        'Falha ao registrar movimentação Inasx (${response.statusCode})',
-      );
+      _throwHttpFailure(response, 'registrar movimentação Inasx');
     }
 
     final decoded = jsonDecode(response.body);
@@ -164,9 +162,7 @@ class CacheInasxRepository implements InasxRepository {
         .timeout(const Duration(seconds: 20));
 
     if (response.statusCode != 200) {
-      throw StateError(
-        'Falha ao registrar mineração Inasx (${response.statusCode})',
-      );
+      _throwHttpFailure(response, 'registrar mineração Inasx');
     }
 
     final decoded = jsonDecode(response.body);
@@ -199,5 +195,35 @@ class CacheInasxRepository implements InasxRepository {
       throw StateError('Sessão do Inasx ausente. Autentique novamente.');
     }
     return session;
+  }
+
+  Never _throwHttpFailure(http.Response response, String operation) {
+    final details = <String>[];
+    try {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map) {
+        final message = decoded['message']?.toString().trim();
+        final error = decoded['error']?.toString().trim();
+        final file = decoded['file']?.toString().trim();
+        final line = decoded['line']?.toString().trim();
+
+        if (message != null && message.isNotEmpty) details.add(message);
+        if (error != null && error.isNotEmpty) details.add(error);
+        if ((file != null && file.isNotEmpty) ||
+            (line != null && line.isNotEmpty)) {
+          details.add(
+            '${file?.isNotEmpty == true ? file : 'backend'}'
+            '${line?.isNotEmpty == true ? ':$line' : ''}',
+          );
+        }
+      }
+    } on FormatException {
+      // Some gateway errors return HTML or an empty response instead of JSON.
+    }
+
+    final suffix = details.isEmpty ? '' : ': ${details.join(' — ')}';
+    throw StateError(
+      'Falha ao $operation (${response.statusCode})$suffix',
+    );
   }
 }
