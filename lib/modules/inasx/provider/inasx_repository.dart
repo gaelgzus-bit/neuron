@@ -5,7 +5,7 @@ import 'package:http/http.dart' as http;
 import '../models/inasx_models.dart';
 
 abstract class InasxRepository {
-  Future<InasxSnapshot> fetchInasxSnapshot();
+  Future<String> resolveIdInx(String idPub);
 
   Future<void> submitTransfer({
     required String idInasx,
@@ -32,6 +32,51 @@ class CacheInasxRepository implements InasxRepository {
   final String? Function() cookie;
   final String endpointUrl;
 
+  @override
+Future<String> resolveIdInx(String idPub) async {
+  final clean = idPub.trim();
+  if (clean.isEmpty) {
+    throw StateError('id_pub do vendedor ausente.');
+  }
+
+  // Já parece id_inasx (mais longo que id_pub de 12)
+  if (clean.length > 12) {
+    return clean;
+  }
+
+  final response = await http
+      .post(
+        Uri.parse(endpointUrl),
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'Cookie': _requireSession(),
+        },
+        body: {
+          'action': 'resolve_id_inx',
+          'id_pub': clean,
+        },
+      )
+      .timeout(const Duration(seconds: 20));
+
+  if (response.statusCode != 200) {
+    throw StateError(
+      'Falha ao resolver id_inx (${response.statusCode}): ${response.body}',
+    );
+  }
+
+  final decoded = jsonDecode(response.body);
+  if (decoded is! Map || decoded['success'] != true) {
+    throw StateError(
+      '${decoded is Map ? decoded['message'] : null ?? 'Não foi possível resolver o vendedor'}',
+    );
+  }
+
+  final idInx = '${decoded['id_inx'] ?? ''}'.trim();
+  if (idInx.isEmpty) {
+    throw StateError('id_inx vazio na resposta.');
+  }
+  return idInx;
+}
   @override
   Future<InasxSnapshot> fetchInasxSnapshot() async {
     final session = _requireSession();

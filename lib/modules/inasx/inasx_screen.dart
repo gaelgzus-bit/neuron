@@ -514,12 +514,26 @@ class _InasxModuleBodyState extends State<InasxModuleBody> {
   }
 }
 
-class _InasxPayRoutePanel extends StatelessWidget {
+class _InasxPayRoutePanel extends StatefulWidget {
   const _InasxPayRoutePanel({required this.route});
 
   final EnxRoute route;
 
-  Future<void> _returnToCheckout(BuildContext context) async {
+  @override
+  State<_InasxPayRoutePanel> createState() => _InasxPayRoutePanelState();
+}
+
+class _InasxPayRoutePanelState extends State<_InasxPayRoutePanel> {
+  bool _paying = false;
+
+  EnxRoute get route => widget.route;
+
+  void _snack(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  Future<void> _returnToCheckout() async {
     final params = Map<String, String>.from(route.params);
     final originalReturn = params.remove('origin_return');
     final originalReturnRef = params.remove('origin_return_ref');
@@ -542,16 +556,81 @@ class _InasxPayRoutePanel extends StatelessWidget {
     );
   }
 
+  Future<void> _confirmPay() async {
+    final state = context.read<InasxState>();
+    final router = context.read<EnxRouter>();
+
+    final price = (route.price ?? '').trim();
+    final seller = (route.params['seller'] ?? '').trim();
+    final idaction = (route.idaction ?? '').trim();
+
+    if (price.isEmpty) {
+      _snack('Preço ausente na rota de pagamento.');
+      return;
+    }
+    if (seller.isEmpty) {
+      _snack('Vendedor ausente na rota de pagamento.');
+      return;
+    }
+
+    setState(() => _paying = true);
+    try {
+      if (state.profile == null) {
+        await state.load();
+      }
+      if (state.balance <= 0) {
+        throw StateError('Saldo Inasx insuficiente ou perfil não carregado.');
+      }
+
+      final peerInx = await state.resolveIdInx(seller);
+      await state.submitTransfer(
+        peerId: peerInx,
+        amount: price,
+        txType: 'sale',
+      );
+
+      if (!mounted) return;
+      _snack(
+        idaction.isEmpty
+            ? 'Pagamento concluído.'
+            : 'Pagamento concluído · $idaction',
+      );
+
+      // Volta à origem (ActionHash) se veio da loja
+      final origin = (route.params['origin_return'] ?? '').trim();
+      if (origin == 'actionHash' || origin == 'actionhash') {
+        await router.open(
+          EnxRoute(
+            module: EnxModule.actionHash,
+            action: 'home',
+            params: {
+              if (idaction.isNotEmpty) 'idaction': idaction,
+              'paid': '1',
+            },
+          ),
+        );
+      } else {
+        await _returnToCheckout();
+      }
+    } catch (e) {
+      _snack(e.toString());
+    } finally {
+      if (mounted) setState(() => _paying = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = EnxosTheme.paletteOf(context);
+    final name = (route.params['name'] ?? '').trim();
+
     return _EnxosPanel(
       palette: palette,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'Pagamento FreeMarket',
+            name.isEmpty ? 'Pagamento FreeMarket' : name,
             style: TextStyle(
               color: palette.textPrimary,
               fontSize: 15,
@@ -575,14 +654,21 @@ class _InasxPayRoutePanel extends StatelessWidget {
               value: route.params['seller']!,
               palette: palette,
             ),
-          const SizedBox(height: 10),
-          Text(
-            'Pagamento real ainda não está ativo.',
-            style: TextStyle(color: palette.textMuted, fontSize: 12),
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            onPressed: _paying ? null : _confirmPay,
+            icon: _paying
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.payments_outlined),
+            label: Text(_paying ? 'Processando…' : 'Confirmar pagamento'),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           OutlinedButton(
-            onPressed: () => _returnToCheckout(context),
+            onPressed: _paying ? null : _returnToCheckout,
             child: const Text('Voltar ao checkout'),
           ),
         ],
@@ -590,49 +676,6 @@ class _InasxPayRoutePanel extends StatelessWidget {
     );
   }
 }
-
-class _InfoLine extends StatelessWidget {
-  const _InfoLine({
-    required this.label,
-    required this.value,
-    required this.palette,
-  });
-
-  final String label;
-  final String value;
-  final EnxosPalette palette;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 112,
-            child: Text(
-              label,
-              style: TextStyle(color: palette.textSecondary, fontSize: 12),
-            ),
-          ),
-          Expanded(
-            child: Text(
-              value,
-              textAlign: TextAlign.end,
-              style: TextStyle(
-                color: palette.textBody,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _EnxosPanel extends StatelessWidget {
   const _EnxosPanel({
     required this.palette,

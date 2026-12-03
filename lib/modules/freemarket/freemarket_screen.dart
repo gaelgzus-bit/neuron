@@ -90,7 +90,10 @@ class _CheckoutSummary extends StatelessWidget {
             ),
             const SizedBox(height: 18),
             Text(
-              'checkout (em breve)',
+  'Revise e continue para pagar com Inasx.',
+  textAlign: TextAlign.center,
+  style: TextStyle(color: palette.textMuted, fontSize: 14),
+),
               textAlign: TextAlign.center,
               style: TextStyle(color: palette.textMuted, fontSize: 14),
             ),

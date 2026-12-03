@@ -56,6 +56,10 @@ class InasxState extends ChangeNotifier {
     }
   }
 
+  Future<String> resolveIdInx(String idPub) {
+  return _repository.resolveIdInx(idPub);
+  }
+
   Future<void> submitTransfer({
     required String peerId,
     required String amount,
