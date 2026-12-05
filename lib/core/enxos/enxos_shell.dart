@@ -7,6 +7,7 @@ import 'auth_state.dart';
 import 'enx_module.dart';
 import 'enxos_grid_painter.dart';
 import 'enxos_theme.dart';
+import 'watercolor_session_sync.dart';
 import 'enxos_ui_state.dart';
 import 'enxos_watercolor_state.dart';
 import 'foreground_service.dart';
@@ -42,6 +43,9 @@ class EnxosShell extends StatelessWidget {
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: Stack(
+        children: [
+          const WatercolorSessionSync(),   // <- primeira linha do Stack
+          Positioned.fill(
         children: [
           Positioned.fill(
             child: AnimatedContainer(
