@@ -40,13 +40,11 @@ class EnxosShell extends StatelessWidget {
     final uiState = context.watch<EnxosUiState>();
     final watercolor = context.watch<EnxosWatercolorState>();
 
-    return Scaffold(
+        return Scaffold(
       backgroundColor: Colors.transparent,
       body: Stack(
         children: [
-          const WatercolorSessionSync(),   // <- primeira linha do Stack
-          Positioned.fill(
-        children: [
+          const WatercolorSessionSync(),
           Positioned.fill(
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 350),

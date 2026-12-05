@@ -88,6 +88,12 @@ class EnxosWatercolorState extends ChangeNotifier {
       unawaited(sendSilentPopHeartbeat(force: true));
     }
   }
+  /// Chamado ao sair da conta: para de creditar PoP para o id_pub anterior.
+  void clearSession() {
+    _idPub = null;
+    _lastPopSentAt = null;
+    _lastPopMessage = null;
+  }
 
   void start() {
     if (_timer != null || _isDisposed) return;

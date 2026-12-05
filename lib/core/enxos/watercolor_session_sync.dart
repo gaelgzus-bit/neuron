@@ -8,7 +8,8 @@ import 'enxos_watercolor_state.dart';
 ///
 /// Sem isso o heartbeat nunca sai: o estado só tem o dtts (que ele mesmo
 /// busca a cada 12s), mas o id_pub fica nulo e o envio é pulado em silêncio
-/// ("pop pulado: id_pub=null").
+/// ("pop pulado: id_pub=null"). Ao sair da conta, limpa o id_pub para o PoP
+/// parar de ser creditado.
 ///
 /// Coloque UMA vez dentro do Stack do EnxosShell:
 ///   const WatercolorSessionSync(),
@@ -20,13 +21,18 @@ class WatercolorSessionSync extends StatelessWidget {
     final auth = context.watch<AuthState>();
     final watercolor = context.read<EnxosWatercolorState>();
 
-    // AJUSTE AQUI: use o getter do AuthState que guarda o id público logado.
-    final String? idPub = auth.isAuthenticated ? auth.idPub : null;
+    final String? idPub = auth.isAuthenticated ? auth.publicId : null;
 
-    if (idPub != null && idPub.isNotEmpty && idPub != watercolor.idPub) {
-      // Depois do frame, para não mexer no estado durante o build.
+    if (idPub != null && idPub.isNotEmpty) {
+      if (idPub != watercolor.idPub) {
+        // Depois do frame, para não mexer no estado durante o build.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          watercolor.updateSession(idPub: idPub, triggerPopNow: true);
+        });
+      }
+    } else if (watercolor.idPub != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        watercolor.updateSession(idPub: idPub, triggerPopNow: true);
+        watercolor.clearSession();
       });
     }
 
