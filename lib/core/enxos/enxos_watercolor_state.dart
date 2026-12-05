@@ -6,12 +6,8 @@ import 'package:http/http.dart' as http;
 
 /// Watercolor + PoP heartbeat.
 ///
-/// Fluxo:
-/// 1) GET r2021.php → texto do dtts atual (fonte da cor)
-/// 2) Após o GET, _dtts é sincronizado com o corpo da resposta
-/// 3) POST action=pop_heartbeat com esse mesmo dtts + id_pub
-///
-/// O bug antigo era pintar a cor com o dtts novo e mandar o pop com o dtts velho.
+/// O host tts.enxos.online está com nginx bloqueando POST (405) em /s/*.
+/// Por isso o pop_heartbeat vai por GET (query string), que o r2021.php já aceita.
 class EnxosWatercolorState extends ChangeNotifier {
   EnxosWatercolorState({
     http.Client? client,
@@ -59,6 +55,11 @@ class EnxosWatercolorState extends ChangeNotifier {
     final v = raw?.trim();
     if (v == null || v.isEmpty) return null;
     if (v == '...' || v.toLowerCase() == 'erro') return null;
+    if (v.startsWith('<!DOCTYPE') ||
+        v.startsWith('<!doctype') ||
+        v.startsWith('<html')) {
+      return null;
+    }
     return v;
   }
 
@@ -72,16 +73,12 @@ class EnxosWatercolorState extends ChangeNotifier {
     final nextIdPub = idPub != null ? _normalize(idPub) : _idPub;
     final nextDtts = dtts != null ? _normalize(dtts) : _dtts;
 
-    final sessionChanged = nextIdPub != _idPub || nextDtts != _dtts;
-    _idPub = nextIdPub;
-    // Não sobrescreve dtts fresco do GET com um provider atrasado,
-    // a menos que o caller mande explicitamente um dtts não-nulo.
-    if (dtts != null) {
-      _dtts = nextDtts;
-    }
-    if (idPub != null) {
-      _idPub = nextIdPub;
-    }
+    final sessionChanged =
+        (idPub != null && nextIdPub != _idPub) ||
+        (dtts != null && nextDtts != _dtts);
+
+    if (idPub != null) _idPub = nextIdPub;
+    if (dtts != null) _dtts = nextDtts;
 
     if (sessionChanged) {
       _lastPopSentAt = null;
@@ -119,7 +116,7 @@ class EnxosWatercolorState extends ChangeNotifier {
       final normalized = _normalize(value);
       if (normalized == null || normalized.length < 3) {
         throw const FormatException(
-          'Resposta curta demais ou inválida para definir a cor.',
+          'Resposta inválida (WAF/HTML ou dtts curto).',
         );
       }
 
@@ -127,11 +124,10 @@ class EnxosWatercolorState extends ChangeNotifier {
       final parsedColor = int.tryParse('FF$suffix$suffix', radix: 16);
       if (parsedColor == null) {
         throw const FormatException(
-          'Os três últimos caracteres da resposta não formam uma cor hexadecimal.',
+          'Os três últimos caracteres não formam cor hexadecimal.',
         );
       }
 
-      // Fonte da verdade do dtts para o pop: o próprio GET.
       freshDtts = normalized;
       _dtts = normalized;
       _color = Color(parsedColor);
@@ -146,7 +142,6 @@ class EnxosWatercolorState extends ChangeNotifier {
       if (!_isDisposed) notifyListeners();
     }
 
-    // Heartbeat com o dtts que acabou de vir do servidor.
     unawaited(sendSilentPopHeartbeat(preferDtts: freshDtts));
   }
 
@@ -167,76 +162,78 @@ class EnxosWatercolorState extends ChangeNotifier {
     try {
       final resolvedIdPub =
           _normalize(await _idPubProvider?.call()) ?? _idPub;
-
-      // Ordem: dtts do GET atual → provider → cache local.
       final fromProvider = _normalize(await _dttsProvider?.call());
       final resolvedDtts =
           _normalize(preferDtts) ?? _dtts ?? fromProvider;
 
       if (resolvedIdPub == null || resolvedDtts == null) {
-        _lastPopMessage = 'pop pulado: falta id_pub ou dtts';
+        _lastPopMessage =
+            'pop pulado: id_pub=${resolvedIdPub ?? "null"} dtts=${resolvedDtts ?? "null"}';
         return;
       }
 
       _idPub = resolvedIdPub;
       _dtts = resolvedDtts;
 
+      // GET de propósito: nginx neste host devolve 405 em POST /s/*
       final uri = _source.replace(
         queryParameters: {
-          ..._source.queryParameters,
           'action': 'pop_heartbeat',
+          'id_pub': resolvedIdPub,
+          'dtts': resolvedDtts,
         },
       );
 
       final response = await _client
-          .post(
+          .get(
             uri,
             headers: {
-              'Content-Type': 'application/x-www-form-urlencoded',
               'Accept': 'application/json',
               'X-DTTS': resolvedDtts,
-            },
-            body: {
-              'action': 'pop_heartbeat',
-              'id_pub': resolvedIdPub,
-              'dtts': resolvedDtts,
             },
           )
           .timeout(const Duration(seconds: 6));
 
+      final body = response.body.trim();
+
+      if (body.startsWith('<!DOCTYPE') ||
+          body.startsWith('<!doctype') ||
+          body.startsWith('<html')) {
+        _lastPopMessage =
+            'pop bloqueado por WAF/HTML (HTTP ${response.statusCode})';
+        return;
+      }
+
       if (response.statusCode == 200) {
         try {
-          final decoded = jsonDecode(response.body);
+          final decoded = jsonDecode(body);
           if (decoded is Map && decoded['success'] == true) {
             _lastPopSentAt = DateTime.now();
             final recorded = decoded['recorded'] == true;
             final remaining = decoded['cooldown_remaining'];
             _lastPopMessage = recorded
-                ? 'pop ok (count=${decoded['pop_count']})'
-                : 'pop cooldown (${remaining}s)';
-            // Servidor pode ecoar o dtts vigente.
+                ? 'pop gravado count=${decoded['pop_count']}'
+                : 'pop cooldown ${remaining}s (já tinha registro)';
             final serverDtts = _normalize(decoded['dtts']?.toString());
-            if (serverDtts != null) {
-              _dtts = serverDtts;
-            }
+            if (serverDtts != null) _dtts = serverDtts;
             return;
           }
           _lastPopMessage =
-              'pop recusado: ${decoded is Map ? decoded['message'] : response.body}';
+              'pop recusado: ${decoded is Map ? decoded['message'] : body}';
         } catch (_) {
-          _lastPopMessage = 'pop resposta não-JSON';
+          _lastPopMessage =
+              'pop não-JSON (action ignorada?): ${body.length > 40 ? body.substring(0, 40) : body}';
         }
         return;
       }
 
-      // 401 = dtts velho → força próximo ciclo sem cooldown local.
       if (response.statusCode == 401) {
         _lastPopSentAt = null;
-        _lastPopMessage = 'pop 401: dtts inválida';
+        _lastPopMessage = 'pop 401: dtts inválida — retry no próximo ciclo';
         return;
       }
 
-      _lastPopMessage = 'pop HTTP ${response.statusCode}';
+      _lastPopMessage = 'pop HTTP ${response.statusCode}: $body';
     } catch (e) {
       _lastPopMessage = 'pop erro: $e';
     } finally {
