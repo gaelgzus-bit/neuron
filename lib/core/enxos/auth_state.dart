@@ -4,17 +4,30 @@ import 'auth_repository.dart';
 import 'enxos_biometric_auth.dart';
 import 'enxos_session_store.dart';
 
+/// Opcional: evita import circular se o watercolor ficar noutro pacote.
+/// No main/provider passa:
+///   onSessionChanged: (idPub, signedIn) {
+///     watercolor.updateSession(idPub: idPub, triggerPopNow: signedIn);
+///   }
+typedef EnxosAuthSessionHook = void Function({
+  String? publicId,
+  bool signedIn,
+});
+
 class AuthState extends ChangeNotifier {
   AuthState(
     this._repository, {
     EnxosSessionStore? sessionStore,
     EnxosBiometricAuth? biometricAuth,
+    EnxosAuthSessionHook? onSessionChanged,
   }) : _sessionStore = sessionStore ?? EnxosSessionStore(),
-       _biometricAuth = biometricAuth ?? EnxosBiometricAuth();
+       _biometricAuth = biometricAuth ?? EnxosBiometricAuth(),
+       _onSessionChanged = onSessionChanged;
 
   final EnxosAuthRepository _repository;
   final EnxosSessionStore _sessionStore;
   final EnxosBiometricAuth _biometricAuth;
+  final EnxosAuthSessionHook? _onSessionChanged;
 
   bool _isAuthenticated = false;
   bool _isLoading = false;
@@ -42,6 +55,19 @@ class AuthState extends ChangeNotifier {
   String? get error => _error;
   String? get biometricError => _biometricError;
 
+  void _pushWatercolorSession({required bool signedIn}) {
+    final hook = _onSessionChanged;
+    if (hook == null) return;
+    try {
+      hook(
+        publicId: signedIn ? _publicId : null,
+        signedIn: signedIn,
+      );
+    } catch (_) {
+      // Watercolor não pode derrubar o login.
+    }
+  }
+
   Future<bool> signIn({
     required String publicId,
     required String privateId,
@@ -64,11 +90,14 @@ class AuthState extends ChangeNotifier {
         _tokenPortao = result.tokenPortao;
         _subModules = result.modules;
         await _persistSignedInSession();
+        // PoP / watercolor: id_pub disponível agora
+        _pushWatercolorSession(signedIn: true);
       } else {
         _publicId = null;
         _tokenPortao = null;
         _subModules = null;
         _canUnlockWithBiometrics = false;
+        _pushWatercolorSession(signedIn: false);
       }
       return result.authenticated;
     } catch (_) {
@@ -78,6 +107,7 @@ class AuthState extends ChangeNotifier {
       _subModules = null;
       _canUnlockWithBiometrics = false;
       _error = 'Não foi possível validar a sessão. Tente novamente.';
+      _pushWatercolorSession(signedIn: false);
       return false;
     } finally {
       _isLoading = false;
@@ -132,6 +162,8 @@ class AuthState extends ChangeNotifier {
       }
 
       _restoreSession(session);
+      // Biometria também precisa alimentar o PoP
+      _pushWatercolorSession(signedIn: true);
       return true;
     } catch (_) {
       _biometricError =
@@ -241,6 +273,7 @@ class AuthState extends ChangeNotifier {
     _error = null;
     _canUnlockWithBiometrics = false;
     _biometricError = null;
+    _pushWatercolorSession(signedIn: false);
     notifyListeners();
     try {
       await _sessionStore.clearSession();
