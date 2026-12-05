@@ -4,6 +4,14 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
+/// Watercolor + PoP heartbeat.
+///
+/// Fluxo:
+/// 1) GET r2021.php → texto do dtts atual (fonte da cor)
+/// 2) Após o GET, _dtts é sincronizado com o corpo da resposta
+/// 3) POST action=pop_heartbeat com esse mesmo dtts + id_pub
+///
+/// O bug antigo era pintar a cor com o dtts novo e mandar o pop com o dtts velho.
 class EnxosWatercolorState extends ChangeNotifier {
   EnxosWatercolorState({
     http.Client? client,
@@ -17,11 +25,9 @@ class EnxosWatercolorState extends ChangeNotifier {
         _dttsProvider = dttsProvider,
         _idPubProvider = idPubProvider;
 
-  static final _source = Uri.parse(
-    'https://tts.enxos.online/s/r2021.php',
-  );
+  static final _source = Uri.parse('https://tts.enxos.online/s/r2021.php');
   static const _refreshInterval = Duration(seconds: 12);
-  static const _popCooldown = Duration(seconds: 60);
+  static const _popCooldown = Duration(seconds: 55);
 
   final http.Client _client;
   final FutureOr<String?> Function()? _dttsProvider;
@@ -31,6 +37,7 @@ class EnxosWatercolorState extends ChangeNotifier {
   Color? _color;
   String? _sourceValue;
   String? _error;
+  String? _lastPopMessage;
   bool _isConnected = false;
   bool _isRefreshing = false;
   bool _isPopSending = false;
@@ -43,16 +50,23 @@ class EnxosWatercolorState extends ChangeNotifier {
   Color? get color => _color;
   String? get sourceValue => _sourceValue;
   String? get error => _error;
+  String? get lastPopMessage => _lastPopMessage;
   bool get isConnected => _isConnected;
   String? get idPub => _idPub;
   String? get dtts => _dtts;
 
   static String? _normalize(String? raw) {
     final v = raw?.trim();
-    return (v == null || v.isEmpty) ? null : v;
+    if (v == null || v.isEmpty) return null;
+    if (v == '...' || v.toLowerCase() == 'erro') return null;
+    return v;
   }
 
-  void updateSession({String? idPub, String? dtts, bool triggerPopNow = false}) {
+  void updateSession({
+    String? idPub,
+    String? dtts,
+    bool triggerPopNow = false,
+  }) {
     if (_isDisposed) return;
 
     final nextIdPub = idPub != null ? _normalize(idPub) : _idPub;
@@ -60,7 +74,14 @@ class EnxosWatercolorState extends ChangeNotifier {
 
     final sessionChanged = nextIdPub != _idPub || nextDtts != _dtts;
     _idPub = nextIdPub;
-    _dtts = nextDtts;
+    // Não sobrescreve dtts fresco do GET com um provider atrasado,
+    // a menos que o caller mande explicitamente um dtts não-nulo.
+    if (dtts != null) {
+      _dtts = nextDtts;
+    }
+    if (idPub != null) {
+      _idPub = nextIdPub;
+    }
 
     if (sessionChanged) {
       _lastPopSentAt = null;
@@ -81,6 +102,8 @@ class EnxosWatercolorState extends ChangeNotifier {
     if (_isRefreshing || _isDisposed) return;
     _isRefreshing = true;
 
+    String? freshDtts;
+
     try {
       final response = await _client
           .get(_source)
@@ -93,11 +116,14 @@ class EnxosWatercolorState extends ChangeNotifier {
       }
 
       final value = response.body.trim();
-      if (value.length < 3) {
-        throw const FormatException('Resposta curta demais para definir a cor.');
+      final normalized = _normalize(value);
+      if (normalized == null || normalized.length < 3) {
+        throw const FormatException(
+          'Resposta curta demais ou inválida para definir a cor.',
+        );
       }
 
-      final suffix = value.substring(value.length - 3);
+      final suffix = normalized.substring(normalized.length - 3);
       final parsedColor = int.tryParse('FF$suffix$suffix', radix: 16);
       if (parsedColor == null) {
         throw const FormatException(
@@ -105,8 +131,11 @@ class EnxosWatercolorState extends ChangeNotifier {
         );
       }
 
+      // Fonte da verdade do dtts para o pop: o próprio GET.
+      freshDtts = normalized;
+      _dtts = normalized;
       _color = Color(parsedColor);
-      _sourceValue = value;
+      _sourceValue = normalized;
       _isConnected = true;
       _error = null;
     } catch (error) {
@@ -117,11 +146,14 @@ class EnxosWatercolorState extends ChangeNotifier {
       if (!_isDisposed) notifyListeners();
     }
 
-    // Heartbeat silencioso do PoP: nunca interfere no estado visual do watercolor.
-    unawaited(sendSilentPopHeartbeat());
+    // Heartbeat com o dtts que acabou de vir do servidor.
+    unawaited(sendSilentPopHeartbeat(preferDtts: freshDtts));
   }
 
-  Future<void> sendSilentPopHeartbeat({bool force = false}) async {
+  Future<void> sendSilentPopHeartbeat({
+    bool force = false,
+    String? preferDtts,
+  }) async {
     if (_isPopSending || _isDisposed) return;
 
     final now = DateTime.now();
@@ -135,10 +167,14 @@ class EnxosWatercolorState extends ChangeNotifier {
     try {
       final resolvedIdPub =
           _normalize(await _idPubProvider?.call()) ?? _idPub;
+
+      // Ordem: dtts do GET atual → provider → cache local.
+      final fromProvider = _normalize(await _dttsProvider?.call());
       final resolvedDtts =
-          _normalize(await _dttsProvider?.call()) ?? _dtts;
+          _normalize(preferDtts) ?? _dtts ?? fromProvider;
 
       if (resolvedIdPub == null || resolvedDtts == null) {
+        _lastPopMessage = 'pop pulado: falta id_pub ou dtts';
         return;
       }
 
@@ -157,6 +193,7 @@ class EnxosWatercolorState extends ChangeNotifier {
             uri,
             headers: {
               'Content-Type': 'application/x-www-form-urlencoded',
+              'Accept': 'application/json',
               'X-DTTS': resolvedDtts,
             },
             body: {
@@ -172,15 +209,39 @@ class EnxosWatercolorState extends ChangeNotifier {
           final decoded = jsonDecode(response.body);
           if (decoded is Map && decoded['success'] == true) {
             _lastPopSentAt = DateTime.now();
+            final recorded = decoded['recorded'] == true;
+            final remaining = decoded['cooldown_remaining'];
+            _lastPopMessage = recorded
+                ? 'pop ok (count=${decoded['pop_count']})'
+                : 'pop cooldown (${remaining}s)';
+            // Servidor pode ecoar o dtts vigente.
+            final serverDtts = _normalize(decoded['dtts']?.toString());
+            if (serverDtts != null) {
+              _dtts = serverDtts;
+            }
+            return;
           }
+          _lastPopMessage =
+              'pop recusado: ${decoded is Map ? decoded['message'] : response.body}';
         } catch (_) {
-          // Ignora resposta não-JSON no modo silencioso.
+          _lastPopMessage = 'pop resposta não-JSON';
         }
+        return;
       }
-    } catch (_) {
-      // Silencioso de propósito: não propaga erro para o watercolor.
+
+      // 401 = dtts velho → força próximo ciclo sem cooldown local.
+      if (response.statusCode == 401) {
+        _lastPopSentAt = null;
+        _lastPopMessage = 'pop 401: dtts inválida';
+        return;
+      }
+
+      _lastPopMessage = 'pop HTTP ${response.statusCode}';
+    } catch (e) {
+      _lastPopMessage = 'pop erro: $e';
     } finally {
       _isPopSending = false;
+      if (!_isDisposed) notifyListeners();
     }
   }
 
