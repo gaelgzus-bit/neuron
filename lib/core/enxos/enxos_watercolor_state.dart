@@ -187,10 +187,7 @@ class EnxosWatercolorState extends ChangeNotifier {
       final response = await _client
           .get(
             uri,
-            headers: {
-              'Accept': 'application/json',
-              'X-DTTS': resolvedDtts,
-            },
+            headers: {'Accept': 'application/json'},
           )
           .timeout(const Duration(seconds: 6));
 
