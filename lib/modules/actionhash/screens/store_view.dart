@@ -198,7 +198,7 @@ class _StorePixelTile extends StatelessWidget {
       children: [
         Expanded(
           child: Material(
-            color: const Color(0xFF111216),
+            color: Colors.transparent,
             shape: RoundedRectangleBorder(
               borderRadius: radius,
               side: BorderSide(color: palette.border),
