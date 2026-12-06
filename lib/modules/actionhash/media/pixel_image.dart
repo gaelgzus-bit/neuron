@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 /// Renders the editor's `P{paletteSize}|RRGGBB,...|indices` image_pixel format.
 /// The 1,024 palette indices are encoded as two hexadecimal characters each.
+/// Palette color `000000` is treated as fully transparent (no black backdrop).
 class PixelImage extends StatefulWidget {
   const PixelImage({required this.imagePixel, super.key});
 
@@ -46,7 +47,8 @@ class _PixelImageState extends State<PixelImage> {
       rgba[offset] = (color >> 16) & 0xFF;
       rgba[offset + 1] = (color >> 8) & 0xFF;
       rgba[offset + 2] = color & 0xFF;
-      rgba[offset + 3] = 0xFF;
+      // 000000 = fundo invisível (inventário / shop sem bloco preto)
+      rgba[offset + 3] = color == 0 ? 0x00 : 0xFF;
     }
 
     ui.decodeImageFromPixels(
