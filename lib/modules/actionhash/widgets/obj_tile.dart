@@ -23,7 +23,8 @@ class ObjTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(12);
     return Material(
-      color: const Color(0xFF111216),
+      // transparente: 000000 do PixelImage some (sem bloco preto)
+      color: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: radius,
         side: BorderSide(color: palette.border),
@@ -202,7 +203,8 @@ class ObjTile extends StatelessWidget {
                 final owner = controller.text.trim();
                 if (owner.length != 12) {
                   setDialogState(
-                    () => validationError = 'O novo owner deve ter 12 caracteres.',
+                    () => validationError =
+                        'O novo owner deve ter 12 caracteres.',
                   );
                   return;
                 }

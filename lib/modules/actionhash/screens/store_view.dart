@@ -112,18 +112,18 @@ class StoreView extends StatelessWidget {
                 ),
                 const SizedBox(height: 12),
                 _StoreDetailRow(
-                  label: 'typeobj',
+                  label: 'Type',
                   value: item.typeobj,
                   palette: palette,
                 ),
                 _StoreDetailRow(
-                  label: 'Preço',
+                  label: 'Price',
                   value: item.salePrice,
                   palette: palette,
                 ),
                 if (item.planted != null && item.planted!.isNotEmpty)
                   _StoreDetailRow(
-                    label: 'Planted',
+                    label: 'Plant',
                     value: item.planted!,
                     palette: palette,
                   ),
@@ -198,7 +198,7 @@ class _StorePixelTile extends StatelessWidget {
       children: [
         Expanded(
           child: Material(
-            color: const Color(0xFF111216),
+            color: Colors.transparent,
             shape: RoundedRectangleBorder(
               borderRadius: radius,
               side: BorderSide(color: palette.border),
