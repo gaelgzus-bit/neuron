@@ -86,7 +86,7 @@ class InventoryView extends StatelessWidget {
                     itemBuilder: (context, index) {
                       final pile = piles[index];
                       final sample = pile.sample;
-                      final itemName = _nameOf(sample);
+                      final itemName = _nameOf(item);
 
                       return Stack(
                         fit: StackFit.expand,
