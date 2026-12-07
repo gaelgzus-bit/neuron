@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../../core/enxos/enxos_theme.dart';
 import '../models/obj_ah_item.dart';
@@ -86,7 +88,7 @@ class InventoryView extends StatelessWidget {
                     itemBuilder: (context, index) {
                       final pile = piles[index];
                       final sample = pile.sample;
-                      final itemName = _nameOf(item);
+                      final itemName = _nameOf(sample);
 
                       return Stack(
                         fit: StackFit.expand,
