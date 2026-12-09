@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/enxos/enxos_theme.dart';
@@ -72,7 +74,8 @@ class ObjTile extends StatelessWidget {
                 ),
                 const SizedBox(height: 18),
                 Text(
-                  'obj.ah',
+                  _nameOf(item),
+                  textAlign: TextAlign.center,
                   style: TextStyle(
                     color: palette.textPrimary,
                     fontSize: 20,
@@ -137,6 +140,22 @@ class ObjTile extends StatelessWidget {
         ),
       ),
     );
+  }
+
+
+  String _nameOf(ObjAhItem item) {
+    final source = item.contentJson;
+    if (source == null || source.isEmpty) return 'obj.ah';
+    try {
+      final decoded = jsonDecode(source);
+      if (decoded is Map) {
+        final name = decoded['name']?.toString().trim() ?? '';
+        if (name.isNotEmpty) return name;
+      }
+    } on FormatException {
+      return 'obj.ah';
+    }
+    return 'obj.ah';
   }
 
   String _formatDate(DateTime date) {

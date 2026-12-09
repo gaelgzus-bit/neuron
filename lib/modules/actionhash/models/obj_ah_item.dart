@@ -2,12 +2,12 @@ import 'dart:convert';
 
 class ObjAhItem {
   ObjAhItem({
-    required this.id,
     required this.idaction,
     required this.typeobj,
     required this.value,
     required this.owner,
     required this.createdAt,
+    this.id = 0,
     this.updatedAt,
     this.imagePixel,
     this.planted,
@@ -34,35 +34,40 @@ class ObjAhItem {
   final String? limite;
   final bool transferable;
   final bool used;
-  final String executes; // obj | none | use | transation | burn
+  final String executes;
   final String? log;
-
-  bool get isForSale {
-    final sale = _contentData?['sale'];
-    final normalized = sale?.toString().trim().toLowerCase();
-    return sale == true || sale == 1 || normalized == 'true' || normalized == '1';
-  }
-
-  String get salePrice {
-    final jsonPrice = _contentData?['price'];
-    return jsonPrice == null ? value : jsonPrice.toString();
-  }
-
-  bool get isPending =>
-      executes == 'obj' ||
-      executes == 'use' ||
-      executes == 'transation' ||
-      executes == 'burn';
 
   Map<String, dynamic>? get _contentData {
     final source = contentJson;
     if (source == null || source.isEmpty) return null;
     try {
       final decoded = jsonDecode(source);
-      return decoded is Map<String, dynamic> ? decoded : null;
+      if (decoded is Map) {
+        return Map<String, dynamic>.from(decoded);
+      }
     } on FormatException {
       return null;
     }
+    return null;
+  }
+
+  /// Nome do obj.ah (content_json.name)
+  String get displayName {
+    final name = _contentData?['name']?.toString().trim() ?? '';
+    return name.isEmpty ? 'obj.ah' : name;
+  }
+
+  /// Backend usa "sale": true (não for_sale)
+  bool get isForSale {
+    final v = _contentData?['sale'] ?? _contentData?['for_sale'];
+    if (v is bool) return v;
+    final s = v?.toString().toLowerCase();
+    return s == 'true' || s == '1';
+  }
+
+  String get salePrice {
+    final jsonPrice = _contentData?['price']?.toString().trim();
+    return jsonPrice == null || jsonPrice.isEmpty ? value : jsonPrice;
   }
 
   factory ObjAhItem.fromCacheRow(Map<String, dynamic> r) {
