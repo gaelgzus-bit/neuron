@@ -14,6 +14,17 @@ abstract class InasxRepository {
     required String txType,
   });
 
+  Future<Map<String, dynamic>> createFmOrder({
+    required String fmExt,
+    required String inasxExt,
+    required String idaction,
+    required String value,
+    String seller = '',
+    String kind = 'objah',
+   });
+
+  Future<Map<String, dynamic>> getFmOrder(String fmExt);
+
   Future<void> recordMine({
     required String targetId,
     required String actionHash,
@@ -81,6 +92,99 @@ class CacheInasxRepository implements InasxRepository {
       extEntries: extList,
       mineEntries: mineList,
     );
+  }
+
+  Inasx fm order snippet
+ · DART
+// Colar dentro de `abstract class InasxRepository` (assinaturas) e de
+// `class CacheInasxRepository` (implementações), no inasx_repository.dart.
+//
+// IMPORTANTE: numa compra do FreeMarket use SÓ createFmOrder. Não chame também
+// submitTransfer/submit_inx_ext para o mesmo pagamento: ele mexe direto no saldo
+// da cache e a cobrança sairia duas vezes (uma por ele, outra pelo MoneyTrail).
+ 
+// ── 1) abstract class InasxRepository ───────────────────────────────────────
+//
+//   Future<Map<String, dynamic>> createFmOrder({
+//     required String fmExt,
+//     required String inasxExt,
+//     required String idaction,
+//     required String value,
+//     String seller = '',
+//     String kind = 'objah',
+//   });
+//
+//   Future<Map<String, dynamic>> getFmOrder(String fmExt);
+ 
+// ── 2) class CacheInasxRepository ───────────────────────────────────────────
+ 
+  @override
+  Future<Map<String, dynamic>> createFmOrder({
+    required String fmExt,
+    required String inasxExt,
+    required String idaction,
+    required String value,
+    String seller = '',
+    String kind = 'objah',
+  }) async {
+    final response = await http
+        .post(
+          Uri.parse(endpointUrl),
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'Cookie': _requireSession(),
+          },
+          body: {
+            'action': 'create_fm_order',
+            'fm_ext': fmExt.trim(),
+            'inasx_ext': inasxExt.trim(),
+            'idaction': idaction.trim(),
+            'value': value.trim(),
+            'seller': seller.trim(),
+            'kind': kind.trim().isEmpty ? 'objah' : kind.trim(),
+          },
+        )
+        .timeout(const Duration(seconds: 20));
+ 
+    if (response.statusCode != 200) {
+      throw StateError('Falha ao criar a ordem (${response.statusCode})');
+    }
+ 
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map) {
+      throw StateError('Resposta inválida ao criar a ordem');
+    }
+    if (decoded['success'] != true) {
+      throw StateError('${decoded['message'] ?? 'Falha ao criar a ordem'}');
+    }
+    return Map<String, dynamic>.from(decoded);
+  }
+ 
+  @override
+  Future<Map<String, dynamic>> getFmOrder(String fmExt) async {
+    final response = await http
+        .post(
+          Uri.parse(endpointUrl),
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'Cookie': _requireSession(),
+          },
+          body: {'action': 'get_fm_order', 'fm_ext': fmExt.trim()},
+        )
+        .timeout(const Duration(seconds: 20));
+ 
+    if (response.statusCode != 200) {
+      throw StateError('Falha ao consultar a ordem (${response.statusCode})');
+    }
+ 
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map || decoded['success'] != true) {
+      throw StateError(
+        '${decoded is Map ? decoded['message'] : 'Resposta inválida'}',
+      );
+    }
+    final order = decoded['order'];
+    return order is Map ? Map<String, dynamic>.from(order) : <String, dynamic>{};
   }
 
   @override
