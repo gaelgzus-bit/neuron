@@ -33,7 +33,10 @@ class _CheckoutSummary extends StatelessWidget {
 
   Future<void> _openInasxPayment(BuildContext context) async {
   final params = Map<String, String>.from(route.params);
-  final buyer = /* id_pub da sessão logada */;
+
+  // TODO: trocar pelo id_pub real da sessão (ModuleState / auth)
+  final buyer = params['buyer'] ?? '';
+
   final value = params['value'] ?? params['price'] ?? '';
   final seller = params['seller'] ?? '';
   final idaction = params['idaction'] ?? '';
@@ -41,7 +44,11 @@ class _CheckoutSummary extends StatelessWidget {
   final kind = params['kind'] ?? 'objah';
 
   if (buyer.length != 12 || seller.length != 12 || value.isEmpty) {
-    // snackbar: dados incompletos
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Dados da compra incompletos')),
+      );
+    }
     return;
   }
 
@@ -49,12 +56,14 @@ class _CheckoutSummary extends StatelessWidget {
   final fmExt = 'fm-$ms';
   final inasxExt = 'mt-$ms';
 
-  // INSERT via tua API cache (DTTS + token), exemplo de SQL:
-  // INSERT INTO fm_order (extid, buyer, seller, kind, idaction, planted, value, inasx_ext, status)
-  // VALUES ('$fmExt', '$buyer', '$seller', '$kind', '$idaction', '$planted', '$value', '$inasxExt', 'pending');
+  // INSERT fm_order fica no próximo passo (API + DTTS)
+  // usa: fmExt, buyer, seller, kind, idaction, planted, value, inasxExt
 
   params['buyer'] = buyer;
   params['value'] = value;
+  params['kind'] = kind;
+  params['idaction'] = idaction;
+  params['planted'] = planted;
   params['fm_ext'] = fmExt;
   params['inasx_ext'] = inasxExt;
   params['origin_return'] = params['return'] ?? '';
@@ -63,7 +72,11 @@ class _CheckoutSummary extends StatelessWidget {
   params['return_ref'] = 'checkout';
 
   await context.read<EnxRouter>().open(
-    EnxRoute(module: EnxModule.inasx, action: 'pay', params: params),
+    EnxRoute(
+      module: EnxModule.inasx,
+      action: 'pay',
+      params: params,
+    ),
   );
 }
 
