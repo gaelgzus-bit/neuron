@@ -32,20 +32,40 @@ class _CheckoutSummary extends StatelessWidget {
   final EnxRoute route;
 
   Future<void> _openInasxPayment(BuildContext context) async {
-    final params = Map<String, String>.from(route.params);
-    params['origin_return'] = params['return'] ?? '';
-    params['origin_return_ref'] = params['return_ref'] ?? '';
-    params['return'] = 'freeMarket';
-    params['return_ref'] = 'checkout';
+  final params = Map<String, String>.from(route.params);
+  final buyer = /* id_pub da sessão logada */;
+  final value = params['value'] ?? params['price'] ?? '';
+  final seller = params['seller'] ?? '';
+  final idaction = params['idaction'] ?? '';
+  final planted = params['planted'] ?? '';
+  final kind = params['kind'] ?? 'objah';
 
-    await context.read<EnxRouter>().open(
-      EnxRoute(
-        module: EnxModule.inasx,
-        action: 'pay',
-        params: params,
-      ),
-    );
+  if (buyer.length != 12 || seller.length != 12 || value.isEmpty) {
+    // snackbar: dados incompletos
+    return;
   }
+
+  final ms = DateTime.now().millisecondsSinceEpoch;
+  final fmExt = 'fm-$ms';
+  final inasxExt = 'mt-$ms';
+
+  // INSERT via tua API cache (DTTS + token), exemplo de SQL:
+  // INSERT INTO fm_order (extid, buyer, seller, kind, idaction, planted, value, inasx_ext, status)
+  // VALUES ('$fmExt', '$buyer', '$seller', '$kind', '$idaction', '$planted', '$value', '$inasxExt', 'pending');
+
+  params['buyer'] = buyer;
+  params['value'] = value;
+  params['fm_ext'] = fmExt;
+  params['inasx_ext'] = inasxExt;
+  params['origin_return'] = params['return'] ?? '';
+  params['origin_return_ref'] = params['return_ref'] ?? '';
+  params['return'] = 'freeMarket';
+  params['return_ref'] = 'checkout';
+
+  await context.read<EnxRouter>().open(
+    EnxRoute(module: EnxModule.inasx, action: 'pay', params: params),
+  );
+}
 
   @override
   Widget build(BuildContext context) {
