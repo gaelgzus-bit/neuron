@@ -40,7 +40,7 @@ class CacheActionHashRepository implements ActionHashRepository {
           },
           body: {'action': 'list_actionhash'},
         )
-        .timeout(const Duration(seconds: 20));
+        .timeout(const Duration(seconds: 60));
 
     if (response.statusCode != 200) {
       throw StateError('Falha ao listar actionhash (${response.statusCode})');
