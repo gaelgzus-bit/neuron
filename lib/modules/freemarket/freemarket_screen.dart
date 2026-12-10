@@ -8,6 +8,11 @@ import '../../core/enxos/enx_route.dart';
 import '../../core/enxos/enx_router.dart';
 import '../../core/enxos/enxos_theme.dart';
 
+/// FreeMarket: resumo da compra e handoff para o Inasx.
+///
+/// A ordem real (fm_order + moneyorder custody) é criada no Inasx com
+/// `create_fm_order` — nunca com `submit_inx_ext`. Este screen só valida
+/// os params, gera fm_ext / inasx_ext e abre a rota pay do Inasx.
 class FreeMarketScreen extends StatelessWidget {
   const FreeMarketScreen({
     required this.onLauncherTap,
@@ -29,8 +34,6 @@ class FreeMarketScreen extends StatelessWidget {
     final isCheckout =
         route?.module == EnxModule.freeMarket && route?.action == 'checkout';
 
-    // Comprador = quem está logado. Prioridade: o que o chamador passou,
-    // senão o id_pub da sessão global do enxOS.
     final passed = loggedPub.trim();
     final sessionPub = (auth.publicId ?? '').trim();
     final buyerPub = passed.isNotEmpty ? passed : sessionPub;
@@ -60,19 +63,16 @@ class _CheckoutSummary extends StatelessWidget {
     final buyer = fromRoute.isNotEmpty ? fromRoute : loggedPub.trim();
     final seller = (params['seller'] ?? '').trim();
     final value = (params['value'] ?? params['price'] ?? '').trim();
-    final idaction = params['idaction'] ?? '';
-    final planted = params['planted'] ?? '';
+    final idaction = (params['idaction'] ?? route.idaction ?? '').trim();
+    final planted = (params['planted'] ?? '').trim();
     final kind = (params['kind'] ?? '').trim().isEmpty
         ? 'objah'
         : params['kind']!.trim();
 
     if (buyer.length != 12 || seller.length != 12 || value.isEmpty) {
-      final msg = 'incompleto buyer=' +
-          buyer.length.toString() +
-          ' seller=' +
-          seller.length.toString() +
-          ' value=' +
-          (value.isEmpty ? 'vazio' : 'ok');
+      final msg = 'incompleto buyer=${buyer.length} '
+          'seller=${seller.length} '
+          'value=${value.isEmpty ? 'vazio' : 'ok'}';
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(msg)),
@@ -81,12 +81,29 @@ class _CheckoutSummary extends StatelessWidget {
       return;
     }
 
-    final ms = DateTime.now().millisecondsSinceEpoch.toString();
-    final fmExt = 'fm-' + ms;
-    final inasxExt = 'mt-' + ms;
+    if (idaction.isEmpty) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('idaction ausente')),
+        );
+      }
+      return;
+    }
+
+    // Reusa fm/mt se o usuário voltou do Inasx sem pagar.
+    var fmExt = (params['fm_ext'] ?? '').trim();
+    var inasxExt = (params['inasx_ext'] ?? '').trim();
+    if (!RegExp(r'^fm-\d{6,20}$').hasMatch(fmExt) ||
+        !RegExp(r'^mt-\d{6,20}$').hasMatch(inasxExt)) {
+      final ms = DateTime.now().millisecondsSinceEpoch.toString();
+      fmExt = 'fm-$ms';
+      inasxExt = 'mt-$ms';
+    }
 
     params['buyer'] = buyer;
+    params['seller'] = seller;
     params['value'] = value;
+    params['price'] = value;
     params['kind'] = kind;
     params['idaction'] = idaction;
     params['planted'] = planted;
@@ -97,6 +114,9 @@ class _CheckoutSummary extends StatelessWidget {
     params['return'] = 'freeMarket';
     params['return_ref'] = 'checkout';
 
+    // Abre Inasx em pay. Lá o botão Confirmar chama create_fm_order
+    // (não submit_inx_ext). O PIN do módulo é exigido pelo router se
+    // o Inasx ainda estiver bloqueado.
     await context.read<EnxRouter>().open(
           EnxRoute(
             module: EnxModule.inasx,

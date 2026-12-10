@@ -56,15 +56,12 @@ class InasxState extends ChangeNotifier {
     }
   }
 
-  Future<String> resolveIdInx(String idPub) {
-    return _repository.resolveIdInx(idPub);
-  }
-
   Future<void> submitTransfer({
     required String peerId,
     required String amount,
     String txType = 'transfer',
   }) async {
+    // FreeMarket NÃO deve usar isto. Compra = createFmOrder.
     await _repository.submitTransfer(
       idInasx: idInasx,
       peerId: peerId,
@@ -72,6 +69,39 @@ class InasxState extends ChangeNotifier {
       txType: txType,
     );
     await load();
+  }
+
+  /// Compra FreeMarket: grava fm_order + moneyorder (custody) no cache.
+  /// O comprador vem da sessão Inasx no PHP; buyer aqui é validação local.
+  Future<Map<String, dynamic>> createFmOrder({
+    required String fmExt,
+    required String inasxExt,
+    required String idaction,
+    required String value,
+    String buyer = '',
+    String seller = '',
+    String kind = 'objah',
+  }) async {
+    final result = await _repository.createFmOrder(
+      fmExt: fmExt,
+      inasxExt: inasxExt,
+      idaction: idaction,
+      value: value,
+      buyer: buyer,
+      seller: seller,
+      kind: kind,
+    );
+    // Saldo pode ter sido reservado via moneyorder; recarrega snapshot.
+    await load();
+    return result;
+  }
+
+  Future<Map<String, dynamic>> getFmOrder(String fmExt) async {
+    return _repository.getFmOrder(fmExt);
+  }
+
+  Future<String> resolveIdInx(String idPub) async {
+    return _repository.resolveIdInx(idPub);
   }
 
   Future<void> recordMine({
