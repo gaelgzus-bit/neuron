@@ -491,24 +491,20 @@ class _InasxModuleBodyState extends State<InasxModuleBody> {
   }
 }
 
-class _InasxPayRoutePanel extends StatefulWidget {
-  const _InasxPayRoutePanel({required this.route});
+class InasxPayRoutePanel extends StatefulWidget {
+  const InasxPayRoutePanel({required this.route, super.key});
 
   final EnxRoute route;
 
   @override
-  State<_InasxPayRoutePanel> createState() => _InasxPayRoutePanelState();
+  State<InasxPayRoutePanel> createState() => _InasxPayRoutePanelState();
 }
 
-class _InasxPayRoutePanelState extends State<_InasxPayRoutePanel> {
-  bool _paying = false;
+class _InasxPayRoutePanelState extends State<InasxPayRoutePanel> {
+  bool _busy = false;
+  String? _statusMsg;
 
   EnxRoute get route => widget.route;
-
-  void _snack(String msg) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
-  }
 
   Future<void> _returnToCheckout() async {
     final params = Map<String, String>.from(route.params);
@@ -525,69 +521,70 @@ class _InasxPayRoutePanelState extends State<_InasxPayRoutePanel> {
     }
 
     await context.read<EnxRouter>().open(
-      EnxRoute(
-        module: EnxModule.freeMarket,
-        action: 'checkout',
-        params: params,
-      ),
-    );
-  }
-
-  Future<void> _confirmPay() async {
-    final state = context.read<InasxState>();
-    final router = context.read<EnxRouter>();
-
-    final price = (route.price ?? '').trim();
-    final seller = (route.params['seller'] ?? '').trim();
-    final idaction = (route.idaction ?? '').trim();
-
-    if (price.isEmpty) {
-      _snack('Preço ausente na rota de pagamento.');
-      return;
-    }
-    if (seller.isEmpty) {
-      _snack('Vendedor ausente na rota de pagamento.');
-      return;
-    }
-
-    setState(() => _paying = true);
-    try {
-      if (state.profile == null) {
-        await state.load();
-      }
-      if ((state.profile?.inx ?? 0) <= 0) {
-        throw StateError('Saldo Inasx insuficiente ou perfil não carregado.');
-      }
-
-      final peerInx = await state.resolveIdInx(seller);
-      await state.submitTransfer(
-        peerId: peerInx,
-        amount: price,
-        txType: 'sale',
-      );
-
-      if (!mounted) return;
-      _snack(
-        idaction.isEmpty
-            ? 'Pagamento concluído.'
-            : 'Pagamento concluído · $idaction',
-      );
-
-      final origin = (route.params['origin_return'] ?? '').trim().toLowerCase();
-      if (origin == 'actionhash') {
-        await router.open(
-          const EnxRoute(
-            module: EnxModule.actionHash,
-            action: 'home',
+          EnxRoute(
+            module: EnxModule.freeMarket,
+            action: 'checkout',
+            params: params,
           ),
         );
-      } else {
-        await _returnToCheckout();
-      }
+  }
+
+  Future<void> _confirmPayment() async {
+    final params = route.params;
+    final fmExt = (params['fm_ext'] ?? '').trim();
+    final inasxExt = (params['inasx_ext'] ?? '').trim();
+    final idaction = (params['idaction'] ?? route.idaction ?? '').trim();
+    final value =
+        (params['value'] ?? params['price'] ?? route.price ?? '').trim();
+    final seller = (params['seller'] ?? '').trim();
+    final buyer = (params['buyer'] ?? '').trim();
+    final kind =
+        (params['kind'] ?? '').trim().isEmpty ? 'objah' : params['kind']!.trim();
+
+    if (!RegExp(r'^fm-\d{6,20}$').hasMatch(fmExt) ||
+        !RegExp(r'^mt-\d{6,20}$').hasMatch(inasxExt)) {
+      setState(() => _statusMsg = 'fm_ext / inasx_ext inválidos. Volte ao checkout.');
+      return;
+    }
+    if (idaction.isEmpty || value.isEmpty) {
+      setState(() => _statusMsg = 'idaction ou valor ausente.');
+      return;
+    }
+
+    setState(() {
+      _busy = true;
+      _statusMsg = null;
+    });
+
+    try {
+      final state = context.read<InasxState>();
+      // create_fm_order no i1319.php — grava fm_order + moneyorder custody.
+      // NÃO chamar submitTransfer / submit_inx_ext aqui.
+      final result = await state.createFmOrder(
+        fmExt: fmExt,
+        inasxExt: inasxExt,
+        idaction: idaction,
+        value: value,
+        buyer: buyer,
+        seller: seller,
+        kind: kind,
+      );
+
+      final msg = result['message']?.toString() ??
+          (result['duplicate'] == true
+              ? 'Ordem já registrada.'
+              : 'Ordem registrada. O Job finaliza em instantes.');
+
+      if (!mounted) return;
+      setState(() => _statusMsg = msg);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
     } catch (e) {
-      _snack(e.toString());
+      if (!mounted) return;
+      final err = e.toString();
+      setState(() => _statusMsg = err);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
     } finally {
-      if (mounted) setState(() => _paying = false);
+      if (mounted) setState(() => _busy = false);
     }
   }
 
