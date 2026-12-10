@@ -8,9 +8,16 @@ import '../../core/enxos/enx_router.dart';
 import '../../core/enxos/enxos_theme.dart';
 
 class FreeMarketScreen extends StatelessWidget {
-  const FreeMarketScreen({required this.onLauncherTap, super.key});
+  const FreeMarketScreen({
+    required this.onLauncherTap,
+    this.loggedPub = '',
+    super.key,
+  });
 
   final EnxosLauncherCallback onLauncherTap;
+
+  /// id_pub de 12 dígitos de quem está logado. A Store não manda isso.
+  final String loggedPub;
 
   @override
   Widget build(BuildContext context) {
@@ -21,70 +28,80 @@ class FreeMarketScreen extends StatelessWidget {
     return ModuleHomeScreen(
       module: EnxModule.freeMarket,
       onLauncherTap: onLauncherTap,
-      child: isCheckout ? _CheckoutSummary(route: route!) : null,
+      child: isCheckout
+          ? _CheckoutSummary(route: route!, loggedPub: loggedPub)
+          : null,
     );
   }
 }
 
 class _CheckoutSummary extends StatelessWidget {
-  const _CheckoutSummary({required this.route});
+  const _CheckoutSummary({
+    required this.route,
+    required this.loggedPub,
+  });
 
   final EnxRoute route;
+  final String loggedPub;
 
   Future<void> _openInasxPayment(BuildContext context) async {
-  final params = Map<String, String>.from(route.params);
-  final buyer = (params['buyer'] ?? '').trim(); // id_pub da sessão, 12 dígitos
-final seller = (params['seller'] ?? '').trim();
-  final value = (params['value'] ?? params['price'] ?? '').trim();
-  final idaction = params['idaction'] ?? '';
-  final planted = params['planted'] ?? '';
-  final kind = params['kind'] ?? 'objah';
+    final params = Map<String, String>.from(route.params);
+    final fromRoute = (params['buyer'] ?? '').trim();
+    final buyer = fromRoute.isNotEmpty ? fromRoute : loggedPub.trim();
+    final seller = (params['seller'] ?? '').trim();
+    final value = (params['value'] ?? params['price'] ?? '').trim();
+    final idaction = params['idaction'] ?? '';
+    final planted = params['planted'] ?? '';
+    final kind = (params['kind'] ?? '').trim().isEmpty
+        ? 'objah'
+        : params['kind']!.trim();
 
-  if (buyer.length != 12 || seller.length != 12 || value.isEmpty) {
-  if (context.mounted) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'incompleto · buyer=\( {buyer.length} seller= \){seller.length} '
-          'value=${value.isEmpty ? "vazio" : "ok"}',
-        ),
-      ),
-    );
+    if (buyer.length != 12 || seller.length != 12 || value.isEmpty) {
+      final msg = 'incompleto buyer=' +
+          buyer.length.toString() +
+          ' seller=' +
+          seller.length.toString() +
+          ' value=' +
+          (value.isEmpty ? 'vazio' : 'ok');
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(msg)),
+        );
+      }
+      return;
+    }
+
+    final ms = DateTime.now().millisecondsSinceEpoch.toString();
+    final fmExt = 'fm-' + ms;
+    final inasxExt = 'mt-' + ms;
+
+    params['buyer'] = buyer;
+    params['value'] = value;
+    params['kind'] = kind;
+    params['idaction'] = idaction;
+    params['planted'] = planted;
+    params['fm_ext'] = fmExt;
+    params['inasx_ext'] = inasxExt;
+    params['origin_return'] = params['return'] ?? '';
+    params['origin_return_ref'] = params['return_ref'] ?? '';
+    params['return'] = 'freeMarket';
+    params['return_ref'] = 'checkout';
+
+    await context.read<EnxRouter>().open(
+          EnxRoute(
+            module: EnxModule.inasx,
+            action: 'pay',
+            params: params,
+          ),
+        );
   }
-  return;
-}
-
-  final ms = DateTime.now().millisecondsSinceEpoch;
-  final fmExt = 'fm-$ms';
-  final inasxExt = 'mt-$ms';
-
-  // INSERT fm_order fica no próximo passo (API + DTTS)
-  // usa: fmExt, buyer, seller, kind, idaction, planted, value, inasxExt
-
-  params['buyer'] = buyer;
-  params['value'] = value;
-  params['kind'] = kind;
-  params['idaction'] = idaction;
-  params['planted'] = planted;
-  params['fm_ext'] = fmExt;
-  params['inasx_ext'] = inasxExt;
-  params['origin_return'] = params['return'] ?? '';
-  params['origin_return_ref'] = params['return_ref'] ?? '';
-  params['return'] = 'freeMarket';
-  params['return_ref'] = 'checkout';
-
-  await context.read<EnxRouter>().open(
-    EnxRoute(
-      module: EnxModule.inasx,
-      action: 'pay',
-      params: params,
-    ),
-  );
-}
 
   @override
   Widget build(BuildContext context) {
     final palette = EnxosTheme.paletteOf(context);
+    final fromRoute = (route.params['buyer'] ?? '').trim();
+    final buyer = fromRoute.isNotEmpty ? fromRoute : loggedPub.trim();
+
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
@@ -115,12 +132,17 @@ final seller = (params['seller'] ?? '').trim();
             ),
             _CheckoutRow(
               label: 'Preço',
-              value: route.price,
+              value: route.price ?? route.params['value'],
               palette: palette,
             ),
             _CheckoutRow(
               label: 'Vendedor',
               value: route.params['seller'],
+              palette: palette,
+            ),
+            _CheckoutRow(
+              label: 'Comprador',
+              value: buyer,
               palette: palette,
             ),
             const SizedBox(height: 18),
