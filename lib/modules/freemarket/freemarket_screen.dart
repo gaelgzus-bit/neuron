@@ -33,24 +33,26 @@ class _CheckoutSummary extends StatelessWidget {
 
   Future<void> _openInasxPayment(BuildContext context) async {
   final params = Map<String, String>.from(route.params);
-
-  // TODO: trocar pelo id_pub real da sessão (ModuleState / auth)
-  final buyer = params['buyer'] ?? '';
-
-  final value = params['value'] ?? params['price'] ?? '';
-  final seller = params['seller'] ?? '';
+  final buyer = (params['buyer'] ?? '').trim(); // id_pub da sessão, 12 dígitos
+final seller = (params['seller'] ?? '').trim();
+  final value = (params['value'] ?? params['price'] ?? '').trim();
   final idaction = params['idaction'] ?? '';
   final planted = params['planted'] ?? '';
   final kind = params['kind'] ?? 'objah';
 
   if (buyer.length != 12 || seller.length != 12 || value.isEmpty) {
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Dados da compra incompletos')),
-      );
-    }
-    return;
+  if (context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'incompleto · buyer=\( {buyer.length} seller= \){seller.length} '
+          'value=${value.isEmpty ? "vazio" : "ok"}',
+        ),
+      ),
+    );
   }
+  return;
+}
 
   final ms = DateTime.now().millisecondsSinceEpoch;
   final fmExt = 'fm-$ms';
