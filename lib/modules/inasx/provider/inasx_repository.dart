@@ -25,16 +25,17 @@ abstract class InasxRepository {
 
   Future<String> resolveIdInx(String idPub);
 
-  Future> createFmOrder({
+  Future<Map<String, dynamic>> createFmOrder({
     required String fmExt,
     required String inasxExt,
     required String idaction,
     required String value,
-    String seller = '',
-    String kind = 'objah',
+    String buyer,
+    String seller,
+    String kind,
   });
 
-  Future> getFmOrder(String fmExt);
+  Future<Map<String, dynamic>> getFmOrder(String fmExt);
 }
 
 class CacheInasxRepository implements InasxRepository {
@@ -82,10 +83,12 @@ class CacheInasxRepository implements InasxRepository {
         ? Map<String, dynamic>.from(decoded['metrics'] as Map)
         : null;
 
-    final extList =
-        _decodeRowMaps(decoded['ext']).map(InasxExtEntry.fromMap).toList();
-    final mineList =
-        _decodeRowMaps(decoded['mine']).map(InasxMineEntry.fromMap).toList();
+    final extList = _decodeRowMaps(decoded['ext'])
+        .map(InasxExtEntry.fromMap)
+        .toList();
+    final mineList = _decodeRowMaps(decoded['mine'])
+        .map(InasxMineEntry.fromMap)
+        .toList();
 
     return InasxSnapshot(
       profile: uronMap != null ? InasxUronProfile.fromMap(uronMap) : null,
@@ -241,14 +244,20 @@ class CacheInasxRepository implements InasxRepository {
   }
 
   @override
-  Future> createFmOrder({
+  Future<Map<String, dynamic>> createFmOrder({
     required String fmExt,
     required String inasxExt,
     required String idaction,
     required String value,
+    String buyer = '',
     String seller = '',
     String kind = 'objah',
   }) async {
+    final cleanBuyer = buyer.trim();
+    if (cleanBuyer.length != 12) {
+      throw StateError('buyer ausente: id_pub de 12 dígitos.');
+    }
+
     final response = await http
         .post(
           Uri.parse(endpointUrl),
@@ -262,6 +271,7 @@ class CacheInasxRepository implements InasxRepository {
             'inasx_ext': inasxExt.trim(),
             'idaction': idaction.trim(),
             'value': value.trim(),
+            'buyer': cleanBuyer,
             'seller': seller.trim(),
             'kind': kind.trim().isEmpty ? 'objah' : kind.trim(),
           },
@@ -283,7 +293,7 @@ class CacheInasxRepository implements InasxRepository {
   }
 
   @override
-  Future> getFmOrder(String fmExt) async {
+  Future<Map<String, dynamic>> getFmOrder(String fmExt) async {
     final response = await http
         .post(
           Uri.parse(endpointUrl),
@@ -306,14 +316,16 @@ class CacheInasxRepository implements InasxRepository {
       );
     }
     final order = decoded['order'];
-    return order is Map ? Map<String, dynamic>.from(order) : <String, dynamic>{};
+    return order is Map
+        ? Map<String, dynamic>.from(order)
+        : <String, dynamic>{};
   }
 
-  List> _decodeRowMaps(dynamic rawList) {
+  List<Map<String, dynamic>> _decodeRowMaps(dynamic rawList) {
     if (rawList is! List) {
       return const [];
     }
-    final result = >[];
+    final result = <Map<String, dynamic>>[];
     for (final item in rawList) {
       if (item is Map) {
         result.add(Map<String, dynamic>.from(item));
