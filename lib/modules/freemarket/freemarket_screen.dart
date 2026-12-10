@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/enxos/auth_state.dart';
 import '../../core/enxos/dashboard_screen.dart';
 import '../../core/enxos/enx_module.dart';
 import '../../core/enxos/enx_route.dart';
@@ -17,19 +18,28 @@ class FreeMarketScreen extends StatelessWidget {
   final EnxosLauncherCallback onLauncherTap;
 
   /// id_pub de 12 dígitos de quem está logado. A Store não manda isso.
+  /// Opcional: se o chamador não passar, vem da sessão global do enxOS
+  /// (AuthState.publicId).
   final String loggedPub;
 
   @override
   Widget build(BuildContext context) {
     final route = context.watch<EnxRouter>().active;
+    final auth = context.watch<AuthState>();
     final isCheckout =
         route?.module == EnxModule.freeMarket && route?.action == 'checkout';
+
+    // Comprador = quem está logado. Prioridade: o que o chamador passou,
+    // senão o id_pub da sessão global do enxOS.
+    final passed = loggedPub.trim();
+    final sessionPub = (auth.publicId ?? '').trim();
+    final buyerPub = passed.isNotEmpty ? passed : sessionPub;
 
     return ModuleHomeScreen(
       module: EnxModule.freeMarket,
       onLauncherTap: onLauncherTap,
       child: isCheckout
-          ? _CheckoutSummary(route: route!, loggedPub: loggedPub)
+          ? _CheckoutSummary(route: route!, loggedPub: buyerPub)
           : null,
     );
   }
