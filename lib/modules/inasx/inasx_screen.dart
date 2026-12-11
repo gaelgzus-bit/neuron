@@ -152,7 +152,482 @@ class _InasxModuleBodyState extends State<InasxModuleBody> {
   @override
   Widget build(BuildContext context) {
     final palette = EnxosTheme.paletteOf(context);
-    final name = (route.params['name'] ?? '').trim();
+    final InasxUronProfile? profile = _s.profile;
+    final InasxMetrics? metrics = _s.metrics;
+    final List<InasxExtEntry> ext = _s.extEntries;
+    final List<InasxMineEntry> mine = _s.mineEntries;
+    final busy = _s.loading || _submitting;
+
+    return RefreshIndicator(
+      onRefresh: _handleLoad,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 120),
+        children: [
+          if (widget.payRoute != null) ...[
+            _InasxPayRoutePanel(route: widget.payRoute!),
+            const SizedBox(height: 10),
+          ],
+          if (_s.loading) ...[
+            LinearProgressIndicator(color: palette.module),
+            const SizedBox(height: 10),
+          ],
+          if (_s.error != null) ...[
+            _EnxosPanel(
+              palette: palette,
+              borderColor: palette.badgeMessage,
+              child: Text(
+                _s.error!,
+                style: TextStyle(color: palette.badgeMessage, fontSize: 12),
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
+          _EnxosPanel(
+            palette: palette,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Uron (inx_urons)',
+                      style: TextStyle(
+                        color: palette.textPrimary,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: busy ? null : _handleLoad,
+                      icon: Icon(
+                        Icons.refresh,
+                        color: palette.textPrimary,
+                        size: 20,
+                      ),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                if (profile == null)
+                  Text(
+                    'Sem perfil carregado.',
+                    style: TextStyle(color: palette.textMuted, fontSize: 13),
+                  )
+                else ...[
+                  _InfoLine(
+                    label: 'id_inasx',
+                    value: profile.idInasx,
+                    palette: palette,
+                  ),
+                  _InfoLine(
+                    label: 'id_pub',
+                    value: profile.idPub,
+                    palette: palette,
+                  ),
+                  _InfoLine(
+                    label: 'saldo inx',
+                    value: profile.inx.toStringAsFixed(8),
+                    palette: palette,
+                  ),
+                  _InfoLine(
+                    label: 'stamp / flags',
+                    value: '${profile.stamp} / ${profile.flags}',
+                    palette: palette,
+                  ),
+                  if (profile.keywords != null && profile.keywords!.isNotEmpty)
+                    _InfoLine(
+                      label: 'keywords',
+                      value: profile.keywords!,
+                      palette: palette,
+                    ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          _EnxosPanel(
+            palette: palette,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Métricas (inx_metrics)',
+                  style: TextStyle(
+                    color: palette.textPrimary,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 15,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                if (metrics == null)
+                  Text(
+                    'Sem métricas carregadas.',
+                    style: TextStyle(color: palette.textMuted, fontSize: 13),
+                  )
+                else ...[
+                  _InfoLine(
+                    label: 'supply',
+                    value: metrics.supply,
+                    palette: palette,
+                  ),
+                  _InfoLine(
+                    label: 'moved',
+                    value: metrics.moved,
+                    palette: palette,
+                  ),
+                  _InfoLine(
+                    label: 'burned',
+                    value: metrics.burned,
+                    palette: palette,
+                  ),
+                  _InfoLine(
+                    label: 'emitted_proof',
+                    value: metrics.emittedProof,
+                    palette: palette,
+                  ),
+                  _InfoLine(
+                    label: 'emitted_reserve',
+                    value: metrics.emittedReserve,
+                    palette: palette,
+                  ),
+                  _InfoLine(
+                    label: 'cap_units',
+                    value: metrics.capUnits,
+                    palette: palette,
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          // Transfer manual — NÃO usar para compra FreeMarket (use o painel pay).
+          _EnxosPanel(
+            palette: palette,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Movimentação (submit_inx_ext)',
+                  style: TextStyle(
+                    color: palette.textPrimary,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 15,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Só transfer/burn manuais. Compra obj.ah = painel FreeMarket acima.',
+                  style: TextStyle(color: palette.textMuted, fontSize: 11),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _peerController,
+                  style: TextStyle(color: palette.textBody),
+                  decoration: const InputDecoration(
+                    labelText: 'peer_id',
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _amountController,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  style: TextStyle(color: palette.textBody),
+                  decoration: const InputDecoration(
+                    labelText: 'amount',
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  initialValue: _txType,
+                  dropdownColor: palette.modal,
+                  style: TextStyle(color: palette.textBody),
+                  decoration: const InputDecoration(
+                    labelText: 'tx_type',
+                    isDense: true,
+                  ),
+                  items: const [
+                    DropdownMenuItem(value: 'transfer', child: Text('transfer')),
+                    DropdownMenuItem(value: 'burn', child: Text('burn')),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) setState(() => _txType = v);
+                  },
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed: busy ? null : _handleTransfer,
+                    child: const Text('Enviar movimentação'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          _EnxosPanel(
+            palette: palette,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Mineração (record_inx_mine)',
+                  style: TextStyle(
+                    color: palette.textPrimary,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 15,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _targetController,
+                  style: TextStyle(color: palette.textBody),
+                  decoration: const InputDecoration(
+                    labelText: 'target_id (id_inasx)',
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _hashController,
+                  style: TextStyle(color: palette.textBody),
+                  decoration: const InputDecoration(
+                    labelText: 'action_hash',
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _seedController,
+                  style: TextStyle(color: palette.textBody),
+                  decoration: const InputDecoration(
+                    labelText: 'client_seed',
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _rewardController,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  style: TextStyle(color: palette.textBody),
+                  decoration: const InputDecoration(
+                    labelText: 'reward',
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed: busy ? null : _handleMine,
+                    child: const Text('Registrar mineração'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          _EnxosPanel(
+            palette: palette,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Extrato (inx_ext) · ${ext.length}',
+                  style: TextStyle(
+                    color: palette.textPrimary,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 15,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                if (ext.isEmpty)
+                  Text(
+                    'Sem movimentações.',
+                    style: TextStyle(color: palette.textMuted, fontSize: 13),
+                  )
+                else
+                  ...ext.take(20).map(
+                        (e) => Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Text(
+                            '#${e.id} ${e.txType} ${e.amount} → ${e.peerId}',
+                            style: TextStyle(
+                              color: palette.textBody,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                      ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          _EnxosPanel(
+            palette: palette,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Mineração (inx_mine) · ${mine.length}',
+                  style: TextStyle(
+                    color: palette.textPrimary,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 15,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                if (mine.isEmpty)
+                  Text(
+                    'Sem registros de mineração.',
+                    style: TextStyle(color: palette.textMuted, fontSize: 13),
+                  )
+                else
+                  ...mine.take(20).map(
+                        (m) => Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Text(
+                            '#${m.id} ${m.status} reward=${m.reward}',
+                            style: TextStyle(
+                              color: palette.textBody,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                      ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// =============================================================================
+// Painel FreeMarket pay → create_fm_order (NUNCA submit_inx_ext)
+// =============================================================================
+
+class _InasxPayRoutePanel extends StatefulWidget {
+  const _InasxPayRoutePanel({required this.route});
+
+  final EnxRoute route;
+
+  @override
+  State<_InasxPayRoutePanel> createState() => _InasxPayRoutePanelState();
+}
+
+class _InasxPayRoutePanelState extends State<_InasxPayRoutePanel> {
+  bool _busy = false;
+  String? _statusMsg;
+
+  EnxRoute get route => widget.route;
+
+  Future<void> _returnToCheckout() async {
+    final params = Map<String, String>.from(route.params);
+    final originalReturn = params.remove('origin_return');
+    final originalReturnRef = params.remove('origin_return_ref');
+    params.remove('return_ref');
+    if (originalReturn == null || originalReturn.isEmpty) {
+      params.remove('return');
+    } else {
+      params['return'] = originalReturn;
+    }
+    if (originalReturnRef != null && originalReturnRef.isNotEmpty) {
+      params['return_ref'] = originalReturnRef;
+    }
+
+    await context.read<EnxRouter>().open(
+          EnxRoute(
+            module: EnxModule.freeMarket,
+            action: 'checkout',
+            params: params,
+          ),
+        );
+  }
+
+  Future<void> _confirmPayment() async {
+    final params = route.params;
+    final fmExt = (params['fm_ext'] ?? '').trim();
+    final inasxExt = (params['inasx_ext'] ?? '').trim();
+    final idaction = (params['idaction'] ?? route.idaction ?? '').trim();
+    final value =
+        (params['value'] ?? params['price'] ?? route.price ?? '').trim();
+    final seller = (params['seller'] ?? '').trim();
+    final buyer = (params['buyer'] ?? '').trim();
+    final kind = (params['kind'] ?? '').trim().isEmpty
+        ? 'objah'
+        : params['kind']!.trim();
+
+    if (!RegExp(r'^fm-\d{6,20}$').hasMatch(fmExt) ||
+        !RegExp(r'^mt-\d{6,20}$').hasMatch(inasxExt)) {
+      setState(
+        () => _statusMsg = 'fm_ext / inasx_ext inválidos. Volte ao checkout.',
+      );
+      return;
+    }
+    if (idaction.isEmpty || value.isEmpty) {
+      setState(() => _statusMsg = 'idaction ou valor ausente.');
+      return;
+    }
+
+    setState(() {
+      _busy = true;
+      _statusMsg = null;
+    });
+
+    try {
+      final state = context.read<InasxState>();
+      final result = await state.createFmOrder(
+        fmExt: fmExt,
+        inasxExt: inasxExt,
+        idaction: idaction,
+        value: value,
+        buyer: buyer,
+        seller: seller,
+        kind: kind,
+      );
+
+      final msg = result['message']?.toString() ??
+          (result['duplicate'] == true
+              ? 'Ordem já registrada.'
+              : 'Ordem registrada. O Job finaliza em instantes.');
+
+      if (!mounted) return;
+      setState(() => _statusMsg = msg);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(msg)),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      final err = e.toString();
+      setState(() => _statusMsg = err);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(err)),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = EnxosTheme.paletteOf(context);
+    final value =
+        route.price ?? route.params['value'] ?? route.params['price'] ?? '—';
+    final seller = route.params['seller'] ?? '—';
+    final buyer = route.params['buyer'] ?? '—';
+    final fmExt = route.params['fm_ext'] ?? '—';
+    final inasxExt = route.params['inasx_ext'] ?? '—';
 
     return _EnxosPanel(
       palette: palette,
@@ -160,45 +635,52 @@ class _InasxModuleBodyState extends State<InasxModuleBody> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            name.isEmpty ? 'Pagamento FreeMarket' : name,
+            'Pagamento FreeMarket',
             style: TextStyle(
               color: palette.textPrimary,
               fontSize: 15,
               fontWeight: FontWeight.w700,
             ),
           ),
-         const SizedBox(height: 8),
+          const SizedBox(height: 8),
           _InfoLine(
             label: 'idaction',
-            value: route.idaction ?? '—',
+            value: route.idaction ?? route.params['idaction'] ?? '—',
             palette: palette,
           ),
-          _InfoLine(
-            label: 'valor',
-            value: route.price ?? '—',
-            palette: palette,
+          _InfoLine(label: 'valor', value: value, palette: palette),
+          _InfoLine(label: 'vendedor', value: seller, palette: palette),
+          _InfoLine(label: 'comprador', value: buyer, palette: palette),
+          _InfoLine(label: 'fm_ext', value: fmExt, palette: palette),
+          _InfoLine(label: 'inasx_ext', value: inasxExt, palette: palette),
+          const SizedBox(height: 10),
+          Text(
+            'Confirmar registra a ordem (create_fm_order).\n'
+            'MoneyTrail + FreeMarket Job concluem o restante.',
+            style: TextStyle(color: palette.textMuted, fontSize: 12),
           ),
-          if ((route.params['seller'] ?? '').isNotEmpty)
-            _InfoLine(
-              label: 'vendedor',
-              value: route.params['seller']!,
-              palette: palette,
+          if (_statusMsg != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              _statusMsg!,
+              style: TextStyle(color: palette.module, fontSize: 12),
             ),
+          ],
           const SizedBox(height: 12),
           FilledButton.icon(
-            onPressed: _paying ? null : _confirmPay,
-            icon: _paying
+            onPressed: _busy ? null : _confirmPayment,
+            icon: _busy
                 ? const SizedBox(
                     width: 16,
                     height: 16,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : const Icon(Icons.payments_outlined),
-            label: Text(_paying ? 'Processando…' : 'Confirmar pagamento'),
+                : const Icon(Icons.check_circle_outline),
+            label: Text(_busy ? 'Registrando…' : 'Confirmar pagamento'),
           ),
           const SizedBox(height: 8),
           OutlinedButton(
-            onPressed: _paying ? null : _returnToCheckout,
+            onPressed: _busy ? null : _returnToCheckout,
             child: const Text('Voltar ao checkout'),
           ),
         ],
