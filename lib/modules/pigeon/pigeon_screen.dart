@@ -3,10 +3,15 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/enxos/auth_state.dart';
 import '../../core/enxos/enx_module.dart';
+import '../../core/enxos/enx_route.dart';
+import '../../core/enxos/enx_router.dart';
 import '../../core/enxos/enxos_shell.dart';
 import '../../core/enxos/enxos_theme.dart';
 import '../../core/enxos/module_state.dart';
+import '../actionhash/actionhash_repository.dart';
+import '../actionhash/models/obj_ah_item.dart';
 import 'chat_detail_view.dart';
 import 'dialogs/pigeon_add_contact_dialog.dart';
 import 'models/pigeon_models.dart';
@@ -45,6 +50,7 @@ class _PigeonScreenState extends State<PigeonScreen>
   final List<PigeonFeedPost> _posts = [];
 
   PigeonApi? _api;
+  EnxRouter? _router;
   PigeonProfile? _currentUser;
   PigeonConversation? _activeChat;
   Timer? _refreshTimer;
@@ -62,6 +68,7 @@ class _PigeonScreenState extends State<PigeonScreen>
     _tabController = TabController(length: 4, vsync: this)
       ..addListener(_handleTabChange);
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      _router = context.read<EnxRouter>()..addListener(_onGiftReturn);
       _initialize();
       _loadSoundPreference();
     });
@@ -224,6 +231,7 @@ class _PigeonScreenState extends State<PigeonScreen>
 
   @override
   void dispose() {
+    _router?.removeListener(_onGiftReturn);
     _refreshTimer?.cancel();
     _tabController
       ..removeListener(_handleTabChange)
@@ -484,8 +492,34 @@ class _PigeonScreenState extends State<PigeonScreen>
       });
   }
 
+  void _onGiftReturn() {
+    final route = _router?.active;
+    if (route == null ||
+        route.module != EnxModule.pigeon ||
+        route.action != 'gift-seal') {
+      return;
+    }
+    final postId = int.tryParse(
+      route.params['gift_post'] ?? route.returnRef ?? '',
+    );
+    final pixel = (route.params['image_pixel'] ?? '').trim();
+    final idaction = (route.params['idaction'] ?? '').trim();
+    final source = route.params['source'] == 'inventory' ? 'inventory' : 'buy';
+    _router?.clearActive();
+    if (postId == null || pixel.isEmpty) return;
+    unawaited(
+      _sealGift(
+        postId: postId,
+        imagePixel: pixel,
+        idaction: idaction,
+        source: source,
+      ),
+    );
+  }
+
   Future<void> _giftPost(PigeonFeedPost post) async {
-    if (post.postId == null) {
+    final postId = post.postId;
+    if (postId == null) {
       _showMessage('A publicação não está disponível.');
       return;
     }
@@ -502,11 +536,197 @@ class _PigeonScreenState extends State<PigeonScreen>
       ),
     );
     if (!mounted || choice == null) return;
-    _showMessage(
-      choice == 'buy'
-          ? 'Loja ActionHash entra neste ponto.'
-          : 'Inventário ActionHash entra neste ponto.',
+    if (choice == 'buy') {
+      await _giftFromStore(post);
+    } else {
+      await _giftFromInventory(post);
+    }
+  }
+
+  Future<void> _giftFromStore(PigeonFeedPost post) async {
+    final postId = post.postId;
+    if (postId == null) return;
+    final items = await _loadObjAh(store: true);
+    if (!mounted || items == null) return;
+    final item = await _pickObjAh(
+      items,
+      title: 'Comprar obj.ah',
+      empty: 'A loja ActionHash não tem obj.ah com imagepixel.',
     );
+    if (!mounted || item == null) return;
+    final buyer = (context.read<AuthState>().publicId ?? '').trim();
+    final seller = item.owner.trim();
+    final value = item.salePrice.trim();
+    final pixel = (item.imagePixel ?? '').trim();
+    if (buyer.length != 12 || seller.length != 12 || value.isEmpty || pixel.isEmpty) {
+      _showMessage('Compra incompleta. Confere id, preço e imagepixel.');
+      return;
+    }
+    await context.read<EnxRouter>().open(
+      EnxRoute(
+        module: EnxModule.freeMarket,
+        action: 'checkout',
+        params: {
+          'buyer': buyer,
+          'seller': seller,
+          'value': value,
+          'price': value,
+          'idaction': item.idaction,
+          'planted': item.planted ?? '',
+          'kind': 'objah',
+          'return': 'pigeon',
+          'return_ref': '$postId',
+          'gift_post': '$postId',
+          'image_pixel': pixel,
+          'source': 'buy',
+        },
+      ),
+    );
+  }
+
+  Future<void> _giftFromInventory(PigeonFeedPost post) async {
+    final postId = post.postId;
+    if (postId == null) return;
+    final owner = post.author.id.trim();
+    if (owner.length != 12) {
+      _showMessage('O autor não tem owner de 12 dígitos. O ActionHash não transfere.');
+      return;
+    }
+    final items = await _loadObjAh(store: false);
+    if (!mounted || items == null) return;
+    final ready = items.where((item) {
+      final pixel = (item.imagePixel ?? '').trim();
+      return pixel.isNotEmpty && item.transferable && item.executes == 'none';
+    }).toList(growable: false);
+    final item = await _pickObjAh(
+      ready,
+      title: 'Do inventário',
+      empty: 'Nenhum obj.ah livre, transferível e com imagepixel.',
+    );
+    if (!mounted || item == null) return;
+    final pixel = item.imagePixel!.trim();
+    try {
+      await _sealGift(
+        postId: postId,
+        imagePixel: pixel,
+        idaction: item.idaction,
+        source: 'inventory',
+      );
+      await _actionHashRepository().setExecutes(
+        idaction: item.idaction,
+        executes: 'transation',
+        newOwner: owner,
+      );
+      if (!mounted) return;
+      _showMessage('Presente selado e transferência pedida ao ActionHash.');
+    } catch (error) {
+      _showMessage('Não foi possível presentear: $error');
+    }
+  }
+
+  Future<List<ObjAhItem>?> _loadObjAh({required bool store}) async {
+    try {
+      final lists = await _actionHashRepository().fetchActionHashRows();
+      final rows = store ? lists.store : lists.inventory;
+      return rows
+          .map(ObjAhItem.fromCacheRow)
+          .where((item) => (item.imagePixel ?? '').trim().isNotEmpty)
+          .toList(growable: false);
+    } catch (error) {
+      _showMessage('$error');
+      return null;
+    }
+  }
+
+  CacheActionHashRepository _actionHashRepository() {
+    final moduleState = context.read<ModuleState>();
+    return CacheActionHashRepository(
+      cookie: () => moduleState.sessionCookieFor(EnxModule.actionHash),
+    );
+  }
+
+  Future<ObjAhItem?> _pickObjAh(
+    List<ObjAhItem> items, {
+    required String title,
+    required String empty,
+  }) async {
+    if (items.isEmpty) {
+      _showMessage(empty);
+      return null;
+    }
+    final palette = EnxosTheme.paletteOf(context);
+    return showModalBottomSheet<ObjAhItem>(
+      context: context,
+      backgroundColor: palette.modal,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    color: palette.textPrimary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+            SizedBox(
+              height: 320,
+              child: ListView.separated(
+                itemCount: items.length,
+                separatorBuilder: (_, index) => const Divider(height: 1),
+                itemBuilder: (_, index) {
+                  final item = items[index];
+                  return ListTile(
+                    title: Text(
+                      item.displayName,
+                      style: TextStyle(color: palette.textPrimary),
+                    ),
+                    subtitle: Text(
+                      '${item.idaction} · ${item.salePrice}',
+                      style: TextStyle(color: palette.textSecondary),
+                    ),
+                    onTap: () => Navigator.pop(sheetContext, item),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _sealGift({
+    required int postId,
+    required String imagePixel,
+    required String idaction,
+    required String source,
+  }) async {
+    final api = _api;
+    if (api == null) {
+      _showMessage('Sessão Pigeon encerrada.');
+      return;
+    }
+    await api.giftPost(
+      postId: postId,
+      imagePixel: imagePixel,
+      idaction: idaction,
+      source: source,
+    );
+    final posts = await api.getFeed();
+    if (!mounted) return;
+    setState(() {
+      _posts
+        ..clear()
+        ..addAll(posts);
+    });
   }
 
   Future<void> _reportPost(PigeonFeedPost post, String reason) async {
@@ -843,3 +1063,4 @@ class _GiftChoice extends StatelessWidget {
     );
   }
 }
+\n
