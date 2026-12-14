@@ -248,19 +248,21 @@ class PigeonApi {
 
   /// Presenteia um post. Não envia nome: o servidor só recebe o post e a imagepixel.
   Future<void> giftPost({
-    required int postId,
-    required String imagePixel,
-    String source = 'inventory',
-  }) async {
-    final pixel = imagePixel.trim();
-    if (pixel.isEmpty) {
-      throw const PigeonApiException('A imagepixel do obj.ah está vazia.');
-    }
-    await _post('gift_post', {
-      'id_post': postId,
-      'image_pixel': pixel,
-      'source': source == 'buy' ? 'buy' : 'inventory',
-    });
+  required int postId,
+  required String imagePixel,
+  String idaction = '',
+  String source = 'inventory',
+}) async {
+  final pixel = imagePixel.trim();
+  if (pixel.isEmpty) {
+    throw const PigeonApiException('A imagepixel do obj.ah está vazia.');
+  }
+  await _post('gift_post', {
+    'id_post': postId,
+    'image_pixel': pixel,
+    'idaction': idaction.trim(),
+    'source': source == 'buy' ? 'buy' : 'inventory',
+  });
   }
 
   Future<void> sendBeep({
@@ -612,4 +614,3 @@ class PigeonApiException implements Exception {
   @override
   String toString() => message;
 }
-
