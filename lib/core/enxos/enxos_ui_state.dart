@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class EnxosUiState extends ChangeNotifier {
-  EnxosUiState() : _isDark = false;
+  EnxosUiState() : _isDark = true;
 
   static const _themePreference = 'enxos_theme';
 
@@ -25,11 +25,14 @@ class EnxosUiState extends ChangeNotifier {
       if (_hasUserChangedTheme) {
         await _persistTheme(preferences);
       } else {
-        _isDark = preferences.getString(_themePreference) == 'dark';
-        notifyListeners();
+        final savedTheme = preferences.getString(_themePreference);
+        if (savedTheme != null) {
+          _isDark = savedTheme == 'dark';
+          notifyListeners();
+        }
       }
     } catch (error) {
-      // O tema claro padrão mantém a interface disponível sem preferências locais.
+      // O tema escuro padrão mantém a interface disponível sem preferências locais.
       debugPrint('Não foi possível restaurar as preferências de tema: $error');
     }
   }
