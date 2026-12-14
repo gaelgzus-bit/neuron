@@ -484,6 +484,31 @@ class _PigeonScreenState extends State<PigeonScreen>
       });
   }
 
+  Future<void> _giftPost(PigeonFeedPost post) async {
+    if (post.postId == null) {
+      _showMessage('A publicação não está disponível.');
+      return;
+    }
+    final palette = EnxosTheme.paletteOf(context);
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: palette.modal,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (_) => _PigeonGiftSheet(
+        giftCount: post.giftCount,
+        primary: _primary,
+        palette: palette,
+      ),
+    );
+    if (!mounted || choice == null) return;
+    _showMessage(
+      choice == 'buy'
+          ? 'Loja ActionHash entra neste ponto.'
+          : 'Inventário ActionHash entra neste ponto.',
+    );
+  }
+
   Future<void> _reportPost(PigeonFeedPost post, String reason) async {
     final api = _api;
     final postId = post.postId;
@@ -663,6 +688,7 @@ class _PigeonScreenState extends State<PigeonScreen>
                             onEditPost: _editPost,
                             onDeletePost: _deletePost,
                             onReportPost: _reportPost,
+                            onGiftPost: _giftPost,
                           ),
                           // PttTab globalizado e mantido ativo no contexto principal
                           PttTab(
@@ -693,4 +719,127 @@ class _PigeonScreenState extends State<PigeonScreen>
             ),
     );
   }
-} 
+}
+
+class _PigeonGiftSheet extends StatelessWidget {
+  const _PigeonGiftSheet({
+    required this.giftCount,
+    required this.primary,
+    required this.palette,
+  });
+
+  final int giftCount;
+  final Color primary;
+  final EnxosPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Presentear',
+              style: TextStyle(
+                color: palette.textPrimary,
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              giftCount == 0
+                  ? 'Este post ainda não recebeu obj.ah.'
+                  : '$giftCount obj.ah neste post. Quem deu não aparece.',
+              style: TextStyle(color: palette.textSecondary, fontSize: 12.5),
+            ),
+            const SizedBox(height: 14),
+            _GiftChoice(
+              icon: Icons.storefront_outlined,
+              title: 'Comprar obj.ah',
+              subtitle: 'Loja ActionHash. O pagamento segue no FreeMarket.',
+              primary: primary,
+              palette: palette,
+              onTap: () => Navigator.pop(context, 'buy'),
+            ),
+            const SizedBox(height: 8),
+            _GiftChoice(
+              icon: Icons.inventory_2_outlined,
+              title: 'Do inventário',
+              subtitle: 'Transfere um obj.ah que já é seu. Sem mostrar o nome.',
+              primary: primary,
+              palette: palette,
+              onTap: () => Navigator.pop(context, 'inventory'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _GiftChoice extends StatelessWidget {
+  const _GiftChoice({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.primary,
+    required this.palette,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final Color primary;
+  final EnxosPalette palette;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: palette.card,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          child: Row(
+            children: [
+              Icon(icon, color: primary, size: 22),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        color: palette.textPrimary,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        color: palette.textSecondary,
+                        fontSize: 11.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right, color: palette.textMuted, size: 18),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
