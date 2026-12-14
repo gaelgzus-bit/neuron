@@ -220,6 +220,7 @@ class PigeonApi {
             comments: _asInt(row['comments_count']),
             imageUrl: _assetUrl(_string(row['media_url'])),
             isLiked: _asInt(row['liked_by_me']) > 0,
+            gifts: _giftsFromRow(row),
           );
         })
         .toList(growable: false);
@@ -243,6 +244,23 @@ class PigeonApi {
 
   Future<void> reportPost({required int postId, required String reason}) async {
     await _post('report_post', {'id_post': postId, 'reason': reason.trim()});
+  }
+
+  /// Presenteia um post. Não envia nome: o servidor só recebe o post e a imagepixel.
+  Future<void> giftPost({
+    required int postId,
+    required String imagePixel,
+    String source = 'inventory',
+  }) async {
+    final pixel = imagePixel.trim();
+    if (pixel.isEmpty) {
+      throw const PigeonApiException('A imagepixel do obj.ah está vazia.');
+    }
+    await _post('gift_post', {
+      'id_post': postId,
+      'image_pixel': pixel,
+      'source': source == 'buy' ? 'buy' : 'inventory',
+    });
   }
 
   Future<void> sendBeep({
@@ -435,6 +453,61 @@ class PigeonApi {
     }
   }
 
+  List<PigeonPostGift> _giftsFromRow(Map<String, dynamic> row) {
+    final raw = row['gifts'] ?? row['gift_pixels'] ?? row['image_pixels'];
+    final gifts = <PigeonPostGift>[];
+    if (raw is List) {
+      for (final item in raw) {
+        final gift = _giftFrom(item);
+        if (gift != null) gifts.add(gift);
+      }
+    } else if (raw is String && raw.trim().isNotEmpty) {
+      final text = raw.trim();
+      if (text.startsWith('[') || text.startsWith('{')) {
+        try {
+          final decoded = jsonDecode(text);
+          if (decoded is List) {
+            for (final item in decoded) {
+              final gift = _giftFrom(item);
+              if (gift != null) gifts.add(gift);
+            }
+          } else {
+            final gift = _giftFrom(decoded);
+            if (gift != null) gifts.add(gift);
+          }
+        } catch (_) {
+          final gift = _giftFrom(text);
+          if (gift != null) gifts.add(gift);
+        }
+      } else {
+        for (final part in text.split(',')) {
+          final gift = _giftFrom(part);
+          if (gift != null) gifts.add(gift);
+        }
+      }
+    }
+    return gifts;
+  }
+
+  PigeonPostGift? _giftFrom(dynamic item) {
+    if (item is String) {
+      final pixel = item.trim();
+      if (pixel.isEmpty) return null;
+      return PigeonPostGift(imagePixel: pixel);
+    }
+    if (item is! Map) return null;
+    final map = Map<String, dynamic>.from(item);
+    final pixel = _string(
+      map['image_pixel'] ?? map['imagepixel'] ?? map['pixel'],
+    );
+    if (pixel.isEmpty) return null;
+    final id = _string(map['id'] ?? map['gift_id'] ?? map['idaction']);
+    return PigeonPostGift(
+      imagePixel: pixel,
+      id: id.isEmpty ? null : id,
+    );
+  }
+
   List<Map<String, dynamic>> _rows(Map<String, dynamic> response) {
     final data = response['data'];
     if (data is! List) return const [];
@@ -539,3 +612,4 @@ class PigeonApiException implements Exception {
   @override
   String toString() => message;
 }
+
