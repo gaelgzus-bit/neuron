@@ -63,7 +63,7 @@ class _LoginScreenState extends State<LoginScreen> {
     if (!mounted || success) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(auth.error ?? 'Não foi possível autenticar no núcleo.'),
+        content: Text(auth.error ?? 'Não foi possível autenticar.'),
       ),
     );
   }
@@ -97,7 +97,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 children: [
                   const SizedBox(height: 14),
                   Text(
-                    'Sua identidade.\nSeu ecossistema.',
+                    'Insira sua Identidade.',
                     style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                       color: palette.textPrimary,
                       fontWeight: FontWeight.w700,
@@ -116,7 +116,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     autocorrect: false,
                     decoration: const InputDecoration(
                       labelText: 'ID Público',
-                      hintText: 'Ex: 12 caracteres',
+                      hintText: '12 Digitos',
                       prefixIcon: Icon(Icons.badge_outlined),
                     ),
                     validator: (value) => value == null || value.trim().isEmpty
