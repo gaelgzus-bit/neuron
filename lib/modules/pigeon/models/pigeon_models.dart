@@ -63,6 +63,17 @@ class PigeonConversation {
   final List<PigeonChatMessage> messages;
 }
 
+/// Presente de um post. Sem autor: o feed não mostra quem deu.
+class PigeonPostGift {
+  const PigeonPostGift({
+    required this.imagePixel,
+    this.id,
+  });
+
+  final String? id;
+  final String imagePixel;
+}
+
 class PigeonFeedPost {
   PigeonFeedPost({
     required this.author,
@@ -73,7 +84,8 @@ class PigeonFeedPost {
     this.postId,
     this.imageUrl,
     this.isLiked = false,
-  });
+    List<PigeonPostGift>? gifts,
+  }) : gifts = gifts ?? <PigeonPostGift>[];
 
   final int? postId;
   final PigeonProfile author;
@@ -83,6 +95,11 @@ class PigeonFeedPost {
   final String? imageUrl;
   int likes;
   bool isLiked;
+
+  /// Imagepixels presenteadas neste post, em ordem. Sem nome de quem deu.
+  final List<PigeonPostGift> gifts;
+
+  int get giftCount => gifts.length;
 }
 
 class PigeonBeep {
