@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/enxos/enxos_theme.dart';
@@ -17,6 +19,7 @@ class FeedTab extends StatefulWidget {
     required this.onEditPost,
     required this.onDeletePost,
     required this.onReportPost,
+    required this.onGiftPost,
     super.key,
   });
 
@@ -30,6 +33,9 @@ class FeedTab extends StatefulWidget {
   final Future<void> Function(PigeonFeedPost post, String content) onEditPost;
   final Future<void> Function(PigeonFeedPost post) onDeletePost;
   final Future<void> Function(PigeonFeedPost post, String reason) onReportPost;
+
+  /// Abre a loja/inventário ActionHash. O feed só pede o presente.
+  final Future<void> Function(PigeonFeedPost post) onGiftPost;
 
   @override
   State<FeedTab> createState() => _FeedTabState();
@@ -92,6 +98,19 @@ class _FeedTabState extends State<FeedTab> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Não foi possível curtir: $error')),
+        );
+      }
+    }
+  }
+
+  Future<void> _giftPost(PigeonFeedPost post) async {
+    if (post.postId == null) return;
+    try {
+      await widget.onGiftPost(post);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Não foi possível presentear: $error')),
         );
       }
     }
@@ -215,7 +234,7 @@ class _FeedTabState extends State<FeedTab> {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('$errorPrefix:$error')));
+        ).showSnackBar(SnackBar(content: Text('$errorPrefix: $error')));
       }
     }
   }
@@ -239,6 +258,7 @@ class _FeedTabState extends State<FeedTab> {
             palette: widget.palette,
             onLike: () => _toggleLike(post),
             onContactAuthor: () => widget.onContactAuthor(post.author),
+            onGift: () => _giftPost(post),
             isMine: post.author.id == widget.currentUser.id,
             onEdit: () => _editPost(post),
             onDelete: () => _deletePost(post),
@@ -277,7 +297,6 @@ class _Composer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Removida a referência inválida a `post.imageUrl` que causava erro no _Composer
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
@@ -330,6 +349,7 @@ class _PostCard extends StatelessWidget {
     required this.palette,
     required this.onLike,
     required this.onContactAuthor,
+    required this.onGift,
     required this.isMine,
     required this.onEdit,
     required this.onDelete,
@@ -341,6 +361,7 @@ class _PostCard extends StatelessWidget {
   final EnxosPalette palette;
   final VoidCallback onLike;
   final VoidCallback onContactAuthor;
+  final VoidCallback onGift;
   final bool isMine;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
@@ -348,7 +369,10 @@ class _PostCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final imageUrl = post.imageUrl; // Corrigido para acessar a propriedade a partir do objeto `post`
+    final imageUrl = post.imageUrl;
+    final gifts = post.gifts
+        .where((gift) => gift.imagePixel.trim().isNotEmpty)
+        .toList();
     return Container(
       margin: const EdgeInsets.only(bottom: 6),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -435,13 +459,24 @@ class _PostCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
-          Text(
-            post.content,
-            style: TextStyle(
-              color: palette.textPrimary,
-              fontSize: 13,
-              height: 1.35,
-            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  post.content,
+                  style: TextStyle(
+                    color: palette.textPrimary,
+                    fontSize: 13,
+                    height: 1.35,
+                  ),
+                ),
+              ),
+              if (gifts.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                _GiftSlideshow(gifts: gifts, palette: palette),
+              ],
+            ],
           ),
           if (imageUrl != null) ...[
             const SizedBox(height: 8),
@@ -468,7 +503,9 @@ class _PostCard extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Icon(
-                          post.isLiked ? Icons.favorite : Icons.favorite_border,
+                          post.isLiked
+                              ? Icons.favorite
+                              : Icons.favorite_border,
                           size: 15,
                           color: post.isLiked
                               ? const Color(0xFFF5B041)
@@ -518,10 +555,181 @@ class _PostCard extends StatelessWidget {
                   ),
                 ),
               ),
+              Container(width: 1, height: 16, color: palette.border),
+              Expanded(
+                child: InkWell(
+                  onTap: onGift,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.card_giftcard_outlined,
+                          size: 15,
+                          color: post.giftCount > 0
+                              ? primary
+                              : palette.textSecondary,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          post.giftCount > 0 ? '${post.giftCount}' : 'Presente',
+                          style: TextStyle(
+                            color: post.giftCount > 0
+                                ? primary
+                                : palette.textSecondary,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             ],
           ),
         ],
       ),
     );
   }
+}
+
+/// Um único card 32×32. Troca de imagepixel a cada 3s. Sem autor.
+class _GiftSlideshow extends StatefulWidget {
+  const _GiftSlideshow({required this.gifts, required this.palette});
+
+  final List<PigeonPostGift> gifts;
+  final EnxosPalette palette;
+
+  @override
+  State<_GiftSlideshow> createState() => _GiftSlideshowState();
+}
+
+class _GiftSlideshowState extends State<_GiftSlideshow> {
+  Timer? _timer;
+  int _index = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _arm();
+  }
+
+  @override
+  void didUpdateWidget(covariant _GiftSlideshow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.gifts.length != widget.gifts.length) {
+      _index = 0;
+      _arm();
+    }
+  }
+
+  void _arm() {
+    _timer?.cancel();
+    if (widget.gifts.length < 2) return;
+    _timer = Timer.periodic(const Duration(seconds: 3), (_) {
+      if (!mounted) return;
+      setState(() => _index = (_index + 1) % widget.gifts.length);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.gifts.isEmpty) return const SizedBox.shrink();
+    final safe = _index % widget.gifts.length;
+    final code = widget.gifts[safe].imagePixel;
+    return SizedBox(
+      width: 48,
+      height: 48,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: widget.palette.input,
+          border: Border.all(color: widget.palette.border),
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(5),
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 280),
+            child: _ImagePixelView(
+              key: ValueKey('$safe:$code'),
+              code: code,
+              fallback: widget.palette.textMuted,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 32×32 a partir de 1024 cores `#RRGGBB` ou `RRGGBB` em sequência.
+class _ImagePixelView extends StatelessWidget {
+  const _ImagePixelView({
+    required this.code,
+    required this.fallback,
+    super.key,
+  });
+
+  final String code;
+  final Color fallback;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = _decodeImagePixel(code);
+    if (colors == null) {
+      return ColoredBox(
+        color: fallback.withValues(alpha: 0.15),
+        child: Icon(Icons.grid_on, size: 16, color: fallback),
+      );
+    }
+    return CustomPaint(
+      painter: _PixelPainter(colors),
+      child: const SizedBox.expand(),
+    );
+  }
+}
+
+class _PixelPainter extends CustomPainter {
+  _PixelPainter(this.colors);
+
+  final List<Color> colors;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const n = 32;
+    final pw = size.width / n;
+    final ph = size.height / n;
+    final paint = Paint();
+    for (var i = 0; i < colors.length && i < n * n; i++) {
+      paint.color = colors[i];
+      canvas.drawRect(
+        Rect.fromLTWH((i % n) * pw, (i ~/ n) * ph, pw + 0.5, ph + 0.5),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _PixelPainter oldDelegate) =>
+      oldDelegate.colors != colors;
+}
+
+List<Color>? _decodeImagePixel(String raw) {
+  final cleaned = raw.replaceAll(RegExp(r'[^0-9a-fA-F]'), '');
+  if (cleaned.length != 32 * 32 * 6) return null;
+  final colors = <Color>[];
+  for (var i = 0; i < cleaned.length; i += 6) {
+    final value = int.tryParse(cleaned.substring(i, i + 6), radix: 16);
+    if (value == null) return null;
+    colors.add(Color(0xFF000000 | value));
+  }
+  return colors;
 }
