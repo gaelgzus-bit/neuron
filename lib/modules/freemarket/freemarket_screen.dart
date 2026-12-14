@@ -13,6 +13,12 @@ import '../../core/enxos/enxos_theme.dart';
 /// A ordem real (fm_order + moneyorder custody) é criada no Inasx com
 /// `create_fm_order` — nunca com `submit_inx_ext`. Este screen só valida
 /// os params, gera fm_ext / inasx_ext e abre a rota pay do Inasx.
+///
+/// Dois chamadores usam o mesmo `action: pay`:
+/// - Loja ActionHash: sem `gift_post`. O Inasx só cobra.
+/// - Presente do Pigeon: com `gift_post`. O Inasx cobra e, no sucesso,
+///   devolve `gift-seal` para o Pigeon. Sem `gift_post`, esse retorno
+///   não existe.
 class FreeMarketScreen extends StatelessWidget {
   const FreeMarketScreen({
     required this.onLauncherTap,
@@ -57,6 +63,9 @@ class _CheckoutSummary extends StatelessWidget {
   final EnxRoute route;
   final String loggedPub;
 
+  bool get _isPigeonGift =>
+      (route.params['gift_post'] ?? '').trim().isNotEmpty;
+
   Future<void> _openInasxPayment(BuildContext context) async {
     final params = Map<String, String>.from(route.params);
     final fromRoute = (params['buyer'] ?? '').trim();
@@ -68,6 +77,9 @@ class _CheckoutSummary extends StatelessWidget {
     final kind = (params['kind'] ?? '').trim().isEmpty
         ? 'objah'
         : params['kind']!.trim();
+    final giftPost = (params['gift_post'] ?? '').trim();
+    final giftPixel = (params['image_pixel'] ?? '').trim();
+    final giftSource = (params['source'] ?? '').trim();
 
     if (buyer.length != 12 || seller.length != 12 || value.isEmpty) {
       final msg = 'incompleto buyer=${buyer.length} '
@@ -85,6 +97,15 @@ class _CheckoutSummary extends StatelessWidget {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('idaction ausente')),
+        );
+      }
+      return;
+    }
+
+    if (giftPost.isNotEmpty && giftPixel.isEmpty) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('imagepixel do presente ausente')),
         );
       }
       return;
@@ -114,9 +135,19 @@ class _CheckoutSummary extends StatelessWidget {
     params['return'] = 'freeMarket';
     params['return_ref'] = 'checkout';
 
-    // Abre Inasx em pay. Lá o botão Confirmar chama create_fm_order
-    // (não submit_inx_ext). O PIN do módulo é exigido pelo router se
-    // o Inasx ainda estiver bloqueado.
+    if (giftPost.isEmpty) {
+      params.remove('gift_post');
+      params.remove('image_pixel');
+      params.remove('source');
+      params.remove('after_pay');
+    } else {
+      params['gift_post'] = giftPost;
+      params['image_pixel'] = giftPixel;
+      params['source'] = giftSource.isEmpty ? 'buy' : giftSource;
+      params['after_pay'] = 'gift-seal';
+    }
+
+    // O mesmo pay da loja ActionHash. gift_post só existe no presente.
     await context.read<EnxRouter>().open(
           EnxRoute(
             module: EnxModule.inasx,
@@ -146,7 +177,7 @@ class _CheckoutSummary extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             Text(
-              'Resumo da compra',
+              _isPigeonGift ? 'Presente para o post' : 'Resumo da compra',
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: palette.textPrimary,
@@ -175,9 +206,17 @@ class _CheckoutSummary extends StatelessWidget {
               value: buyer,
               palette: palette,
             ),
+            if (_isPigeonGift)
+              _CheckoutRow(
+                label: 'Post',
+                value: route.params['gift_post'],
+                palette: palette,
+              ),
             const SizedBox(height: 18),
             Text(
-              'Revise e continue para pagar com Inasx.',
+              _isPigeonGift
+                  ? 'O pagamento é o mesmo da loja. O post só recebe o obj.ah depois do Inasx confirmar.'
+                  : 'Revise e continue para pagar com Inasx.',
               textAlign: TextAlign.center,
               style: TextStyle(color: palette.textMuted, fontSize: 14),
             ),
