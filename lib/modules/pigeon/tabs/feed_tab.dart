@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/enxos/enxos_theme.dart';
+import '../../../modules/actionhash/media/pixel_image.dart';
 import '../models/pigeon_models.dart';
 import '../widgets/pigeon_avatar.dart';
 import '../widgets/verified_badge.dart';
