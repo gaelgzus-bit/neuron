@@ -10,8 +10,8 @@ import '../../core/enxos/enx_router.dart';
 import '../../core/enxos/enxos_shell.dart';
 import '../../core/enxos/enxos_theme.dart';
 import '../../core/enxos/module_state.dart';
-import '../../modules/actionhash/provider/actionhash_repository.dart';
-import '../../modules/actionhash/models/obj_ah_item.dart';
+import '../actionhash/provider/actionhash_repository.dart';
+import '../actionhash/models/obj_ah_item.dart';
 import 'chat_detail_view.dart';
 import 'dialogs/pigeon_add_contact_dialog.dart';
 import 'models/pigeon_models.dart';
@@ -587,24 +587,40 @@ class _PigeonScreenState extends State<PigeonScreen>
   Future<void> _giftFromInventory(PigeonFeedPost post) async {
     final postId = post.postId;
     if (postId == null) return;
-    final owner = post.author.id.trim();
-    if (owner.length != 12) {
-      _showMessage('O autor não tem owner de 12 dígitos. O ActionHash não transfere.');
-      return;
+
+    final authorPru = post.author.id.trim();
+    final sessionPub = (context.read<AuthState>().publicId ?? '').trim();
+    final isMyPost =
+        _currentUser != null && authorPru == _currentUser!.id.trim();
+
+    String? transferOwner;
+    if (authorPru.length == 12) {
+      transferOwner = authorPru;
+    } else if (isMyPost && sessionPub.length == 12) {
+      transferOwner = sessionPub;
     }
+
     final items = await _loadObjAh(store: false);
     if (!mounted || items == null) return;
+
     final ready = items.where((item) {
-  final pixel = (item.imagePixel ?? '').trim();
-  return pixel.isNotEmpty && item.transferable && item.executes == 'none';
-}).toList(growable: false);
+      final pixel = (item.imagePixel ?? '').trim();
+      return pixel.isNotEmpty && item.transferable && item.executes == 'none';
+    }).toList(growable: false);
+
     final item = await _pickObjAh(
       ready,
       title: 'Do inventário',
       empty: 'Nenhum obj.ah livre, transferível e com imagepixel.',
     );
     if (!mounted || item == null) return;
-    final pixel = item.imagePixel!.trim();
+
+    final pixel = (item.imagePixel ?? '').trim();
+    if (pixel.isEmpty) {
+      _showMessage('Este obj.ah não tem imagepixel.');
+      return;
+    }
+
     try {
       await _sealGift(
         postId: postId,
@@ -612,13 +628,22 @@ class _PigeonScreenState extends State<PigeonScreen>
         idaction: item.idaction,
         source: 'inventory',
       );
-      await _actionHashRepository().setExecutes(
-        idaction: item.idaction,
-        executes: 'transation',
-        newOwner: owner,
-      );
-      if (!mounted) return;
-      _showMessage('Presente selado e transferência pedida ao ActionHash.');
+
+      if (transferOwner != null) {
+        await _actionHashRepository().setExecutes(
+          idaction: item.idaction,
+          executes: 'transation',
+          newOwner: transferOwner,
+        );
+        if (!mounted) return;
+        _showMessage('Presente selado e transferência pedida ao ActionHash.');
+      } else {
+        if (!mounted) return;
+        _showMessage(
+          'Presente selado no post. Transferência ActionHash pulada: '
+          'autor só tem id_pru (${authorPru.length} dígitos), falta id_pub.',
+        );
+      }
     } catch (error) {
       _showMessage('Não foi possível presentear: $error');
     }
@@ -1063,3 +1088,4 @@ class _GiftChoice extends StatelessWidget {
     );
   }
 }
+\n
