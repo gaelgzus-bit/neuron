@@ -1,0 +1,336 @@
+<?php
+/**
+ * EnX OS / Pigeon — src/orp_feed.php
+ * Módulo: Feed, Likes, Reports, Gift ActionHash
+ * Incluído pelo dispatcher orp0141.php — não acessa diretamente.
+ *
+ * Variáveis herdadas do dispatcher:
+ *   $db, $pdo, $id_pru_str, $dtts_str, $id_friend_str, $action
+ *
+ * gift_post não cobra e não transfere.
+ *   source=buy       → o obj.ah já foi pago em FreeMarket → Inasx
+ *   source=inventory → o obj.ah já foi transferido no ActionHash
+ * Este módulo só grava a imagepixel pública no post.
+ * id_pru_from fica na tabela e não volta no get_feed.
+ */
+
+if (!function_exists('otts_incubar')) {
+    function otts_incubar(PDO $pdo, string $id_pru_str, string $content, string $prefixo = ''): ?string
+    {
+        $seedVoucher = null;
+        try {
+            $pdo->exec("USE enxosksk_tts");
+            $res       = $pdo->query("SELECT seed_5 FROM ottshash WHERE seed_5 IS NOT NULL AND seed_5 != '' ORDER BY id DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+            $seedAtual = $res['seed_5'] ?? '123456789';
+            $seedVoucher = substr($seedAtual, 0, 8);
+            $inseed = substr(str_pad(preg_replace('/[^0-9]/', '', $id_pru_str), 12, '0', STR_PAD_LEFT), -12);
+            $texto  = $prefixo ? "{$prefixo} {$content}" : $content;
+            $pdo->prepare("INSERT INTO ottsseeds_5 (seed, inseed, content, seal) VALUES (:seed, :inseed, :content, 'Collecting')")
+                ->execute([':seed' => $seedAtual, ':inseed' => $inseed, ':content' => $texto]);
+        } catch (Exception $e) {
+            error_log("Erro OttsSeed: " . $e->getMessage());
+        } finally {
+            if (defined('DB_NAME')) $pdo->exec("USE " . DB_NAME);
+        }
+        return $seedVoucher;
+    }
+}
+
+if (!function_exists('pigeon_track_route')) {
+    function pigeon_track_route(PDO $pdo, string $fromPru, string $toPru, string $moduleName, string $riskLevel = 'normal'): void
+    {
+        try {
+            $originIp = $_SERVER['HTTP_CF_CONNECTING_IP'] ?? $_SERVER['HTTP_X_FORWARDED_FOR'] ?? $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
+            if (strpos($originIp, ',') !== false) $originIp = trim(explode(',', $originIp)[0]);
+            if (class_exists('OttsVisionAssembly')) $riskLevel = OttsVisionAssembly::evaluate($pdo, $fromPru, $originIp, $moduleName);
+            $targetIp = '0.0.0.0'; $originLat = 0.0; $originLon = 0.0; $targetLat = 0.0; $targetLon = 0.0;
+            if (class_exists('OttsVisionGeoIpDecoder')) {
+                $decoder = new OttsVisionGeoIpDecoder(null, $pdo);
+                $geo = $decoder->decode($originIp, $pdo);
+                if (!empty($geo['ok'])) { $originLat = $geo['latitude']; $originLon = $geo['longitude']; }
+                $t = $pdo->prepare("SELECT ip FROM tts_dles WHERE id_pub = :to ORDER BY id DESC LIMIT 1");
+                $t->execute([':to' => $toPru]);
+                $tr = $t->fetch(PDO::FETCH_ASSOC);
+                if ($tr && !empty($tr['ip'])) {
+                    $targetIp = $tr['ip'];
+                    $gT = $decoder->decode($targetIp, $pdo);
+                    if (!empty($gT['ok'])) { $targetLat = $gT['latitude']; $targetLon = $gT['longitude']; }
+                }
+            }
+            $pdo->prepare("INSERT INTO otts_pigeon_routes (id_pru_from,origin_ip,origin_lat,origin_lon,id_pru_to,target_ip,target_lat,target_lon,module_name,risk_level,created_at) VALUES (:fp,:oi,:ol,:oln,:tp,:ti,:tl,:tln,:m,:r,NOW())")
+                ->execute([':fp'=>$fromPru,':oi'=>$originIp,':ol'=>$originLat,':oln'=>$originLon,':tp'=>$toPru,':ti'=>$targetIp,':tl'=>$targetLat,':tln'=>$targetLon,':m'=>$moduleName,':r'=>$riskLevel]);
+        } catch (Throwable $e) { error_log('[OttsVision] ' . $e->getMessage()); }
+    }
+}
+
+if (!function_exists('pigeon_feed_gifts_ready')) {
+    function pigeon_feed_gifts_ready(PDO $pdo): void
+    {
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS pru_feed_gifts (
+                id INT NOT NULL AUTO_INCREMENT,
+                id_post INT NOT NULL,
+                image_pixel VARCHAR(10000) NOT NULL,
+                idaction VARCHAR(16) DEFAULT NULL,
+                source ENUM('buy','inventory') NOT NULL DEFAULT 'inventory',
+                id_pru_from VARCHAR(32) NOT NULL,
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (id),
+                UNIQUE KEY uniq_idaction (idaction),
+                KEY idx_post (id_post)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+        );
+    }
+}
+
+if (!function_exists('pigeon_attach_gifts')) {
+    function pigeon_attach_gifts(PDO $pdo, array $posts): array
+    {
+        if (empty($posts)) return $posts;
+        $ids = [];
+        foreach ($posts as $post) {
+            $ids[] = (int)($post['post_id'] ?? 0);
+        }
+        $ids = array_values(array_filter($ids));
+        $byPost = [];
+        if (!empty($ids)) {
+            $in = implode(',', $ids);
+            $rows = $pdo->query(
+                "SELECT id, id_post, image_pixel, idaction
+                 FROM pru_feed_gifts
+                 WHERE id_post IN ($in)
+                 ORDER BY id ASC"
+            )->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($rows as $row) {
+                $byPost[(int)$row['id_post']][] = [
+                    'id' => (int)$row['id'],
+                    'idaction' => $row['idaction'],
+                    'image_pixel' => $row['image_pixel'],
+                ];
+            }
+        }
+        foreach ($posts as &$post) {
+            $postId = (int)($post['post_id'] ?? 0);
+            $post['gifts'] = $byPost[$postId] ?? [];
+        }
+        unset($post);
+        return $posts;
+    }
+}
+
+switch ($action) {
+
+    case 'get_feed':
+        $posts = $db->select(
+            "SELECT f.id AS post_id, f.id_pru_author, f.content, f.media_url, f.media_type, f.likes_count, f.created_at,
+                    COALESCE(t.name_friend, f.id_pru_author) AS author_name,
+                    COALESCE(n.prof_verified, 0) AS prof_verified,
+                    COALESCE(n.prof_photo, '') AS prof_photo,
+                    (SELECT COUNT(*) FROM pru_feed_likes fl WHERE fl.id_post = f.id AND fl.id_pru_liker = :my_id_like) AS liked_by_me
+             FROM pru_feed f
+             LEFT JOIN pru_tact t ON TRIM(t.id_pru) = TRIM(:my_id_tact) AND TRIM(t.id_friend) = TRIM(f.id_pru_author)
+             LEFT JOIN pru_nnm n  ON TRIM(n.id_pru) = TRIM(f.id_pru_author)
+             WHERE f.id_pru_author = :my_id_filter
+                OR f.id_pru_author IN (SELECT id_friend FROM pru_tact WHERE id_pru = :my_id_sub)
+             ORDER BY f.created_at DESC LIMIT 50",
+            [':my_id_like' => $id_pru_str, ':my_id_tact' => $id_pru_str, ':my_id_filter' => $id_pru_str, ':my_id_sub' => $id_pru_str]
+        );
+        $posts = $posts ?: [];
+        try {
+            pigeon_feed_gifts_ready($pdo);
+            $posts = pigeon_attach_gifts($pdo, $posts);
+        } catch (Throwable $e) {
+            error_log('[PigeonGift] get_feed: ' . $e->getMessage());
+            foreach ($posts as &$post) {
+                if (!isset($post['gifts'])) $post['gifts'] = [];
+            }
+            unset($post);
+        }
+        echo json_encode(['status' => 'success', 'action' => 'get_feed', 'total' => count($posts), 'data' => $posts]);
+        break;
+
+    case 'create_post':
+        $jsonInput   = json_decode(file_get_contents('php://input'), true);
+        $content     = isset($jsonInput['content']) ? trim($jsonInput['content']) : '';
+        $imageBase64 = $jsonInput['image'] ?? null;
+
+        if (empty($content) && empty($imageBase64)) {
+            echo json_encode(['status' => 'error', 'code' => 'PRU_401', 'message' => 'Conteudo ou imagem da postagem ausentes.']); exit;
+        }
+
+        $mediaUrl = null; $mediaType = null;
+        if (!empty($imageBase64) && preg_match('/^data:image\/(\w+);base64,/', $imageBase64, $type)) {
+            $data = base64_decode(substr($imageBase64, strpos($imageBase64, ',') + 1));
+            if ($data !== false) {
+                $ext  = strtolower($type[1]);
+                $nome = 'feed_' . $id_pru_str . '_' . time() . '.' . $ext;
+                $dir  = __DIR__ . '/../assets/global/';
+                if (!is_dir($dir)) mkdir($dir, 0755, true);
+                if (file_put_contents($dir . $nome, $data)) { $mediaUrl = '/assets/global/' . $nome; $mediaType = 'image/' . $ext; }
+            }
+        }
+
+        try {
+            $stmt = $pdo->prepare("INSERT INTO pru_feed (id_pru_author, content, media_url, media_type, created_at) VALUES (:author, :content, :media_url, :media_type, NOW())");
+            if ($stmt->execute([':author' => $id_pru_str, ':content' => $content, ':media_url' => $mediaUrl, ':media_type' => $mediaType])) {
+                $idPost = $pdo->lastInsertId();
+                pigeon_track_route($pdo, $id_pru_str, $id_pru_str, 'Feed Post', 'normal');
+                otts_incubar($pdo, $id_pru_str, !empty($content) ? $content : 'Mídia: ' . $mediaType, 'ps');
+                echo json_encode(['status' => 'success', 'action' => 'create_post', 'post_id' => $idPost]);
+            } else {
+                echo json_encode(['status' => 'error', 'code' => 'PRU_500', 'message' => 'Falha ao criar postagem.']);
+            }
+        } catch (PDOException $e) {
+            echo json_encode(['status' => 'error', 'code' => 'PRU_500', 'message' => 'Erro PDO: ' . $e->getMessage()]);
+        }
+        break;
+
+    case 'edit_post':
+        $jsonInput = json_decode(file_get_contents('php://input'), true);
+        $id_post   = isset($jsonInput['id_post']) ? (int)$jsonInput['id_post'] : null;
+        $content   = isset($jsonInput['content']) ? trim($jsonInput['content']) : '';
+        if (!$id_post || empty($content)) { echo json_encode(['status' => 'error', 'code' => 'PRU_401', 'message' => 'ID da postagem ou novo conteudo ausente.']); exit; }
+        try {
+            $check = $db->select("SELECT id_pru_author FROM pru_feed WHERE id = :post", [':post' => $id_post]);
+            if (empty($check) || $check[0]['id_pru_author'] !== $id_pru_str) { echo json_encode(['status' => 'error', 'code' => 'PRU_403', 'message' => 'Permissao negada.']); exit; }
+            $ok = $pdo->prepare("UPDATE pru_feed SET content = :content WHERE id = :post AND id_pru_author = :author")
+                       ->execute([':content' => $content, ':post' => $id_post, ':author' => $id_pru_str]);
+            echo json_encode($ok ? ['status' => 'success', 'action' => 'edit_post'] : ['status' => 'error', 'code' => 'PRU_500', 'message' => 'Falha ao atualizar postagem.']);
+        } catch (PDOException $e) {
+            echo json_encode(['status' => 'error', 'code' => 'PRU_500', 'message' => 'Erro PDO: ' . $e->getMessage()]);
+        }
+        break;
+
+    case 'delete_post':
+        $jsonInput = json_decode(file_get_contents('php://input'), true);
+        $id_post   = isset($jsonInput['id_post']) ? (int)$jsonInput['id_post'] : null;
+        if (!$id_post) { echo json_encode(['status' => 'error', 'code' => 'PRU_401', 'message' => 'ID da postagem ausente.']); exit; }
+        try {
+            $post = $db->select("SELECT id_pru_author, media_url FROM pru_feed WHERE id = :post", [':post' => $id_post]);
+            if (empty($post) || $post[0]['id_pru_author'] !== $id_pru_str) { echo json_encode(['status' => 'error', 'code' => 'PRU_403', 'message' => 'Permissao negada.']); exit; }
+            if (!empty($post[0]['media_url'])) @unlink($_SERVER['DOCUMENT_ROOT'] . $post[0]['media_url']);
+            $pdo->prepare("DELETE FROM pru_feed_likes   WHERE id_post = :post")->execute([':post' => $id_post]);
+            $pdo->prepare("DELETE FROM pru_feed_reports WHERE id_post = :post")->execute([':post' => $id_post]);
+            try {
+                pigeon_feed_gifts_ready($pdo);
+                $pdo->prepare("DELETE FROM pru_feed_gifts WHERE id_post = :post")->execute([':post' => $id_post]);
+            } catch (Throwable $e) {
+                error_log('[PigeonGift] delete: ' . $e->getMessage());
+            }
+            $ok = $pdo->prepare("DELETE FROM pru_feed WHERE id = :post AND id_pru_author = :author")->execute([':post' => $id_post, ':author' => $id_pru_str]);
+            echo json_encode($ok ? ['status' => 'success', 'action' => 'delete_post'] : ['status' => 'error', 'code' => 'PRU_500', 'message' => 'Falha ao apagar postagem.']);
+        } catch (PDOException $e) {
+            echo json_encode(['status' => 'error', 'code' => 'PRU_500', 'message' => 'Erro PDO: ' . $e->getMessage()]);
+        }
+        break;
+
+    case 'report_post':
+        $jsonInput = json_decode(file_get_contents('php://input'), true);
+        $id_post   = isset($jsonInput['id_post']) ? (int)$jsonInput['id_post'] : null;
+        $reason    = isset($jsonInput['reason']) ? trim($jsonInput['reason']) : 'Conteudo inadequado';
+        if (!$id_post) { echo json_encode(['status' => 'error', 'code' => 'PRU_401', 'message' => 'ID da postagem ausente.']); exit; }
+        try {
+            $post = $db->select("SELECT id FROM pru_feed WHERE id = :post", [':post' => $id_post]);
+            if (empty($post)) { echo json_encode(['status' => 'error', 'code' => 'PRU_404', 'message' => 'Postagem nao encontrada.']); exit; }
+            $ok = $pdo->prepare("INSERT INTO pru_feed_reports (id_post, id_pru_reporter, reason, created_at) VALUES (:post, :reporter, :reason, NOW())")
+                       ->execute([':post' => $id_post, ':reporter' => $id_pru_str, ':reason' => $reason]);
+            echo json_encode($ok ? ['status' => 'success', 'action' => 'report_post', 'message' => 'Denuncia registrada.'] : ['status' => 'error', 'code' => 'PRU_500', 'message' => 'Falha ao registrar denuncia.']);
+        } catch (PDOException $e) {
+            echo json_encode(['status' => 'error', 'code' => 'PRU_500', 'message' => 'Erro PDO: ' . $e->getMessage()]);
+        }
+        break;
+
+    case 'toggle_like':
+        $jsonInput = json_decode(file_get_contents('php://input'), true);
+        $id_post   = isset($jsonInput['id_post']) ? (int)$jsonInput['id_post'] : null;
+        if (!$id_post) { echo json_encode(['status' => 'error', 'code' => 'PRU_401', 'message' => 'ID da postagem ausente.']); exit; }
+        try {
+            $check = $db->select("SELECT id FROM pru_feed_likes WHERE id_post = :post AND id_pru_liker = :liker", [':post' => $id_post, ':liker' => $id_pru_str]);
+            if (!empty($check)) {
+                $pdo->prepare("DELETE FROM pru_feed_likes WHERE id_post = :post AND id_pru_liker = :liker")->execute([':post' => $id_post, ':liker' => $id_pru_str]);
+                $pdo->prepare("UPDATE pru_feed SET likes_count = GREATEST(likes_count - 1, 0) WHERE id = :post")->execute([':post' => $id_post]);
+                echo json_encode(['status' => 'success', 'action' => 'unliked']);
+            } else {
+                $pdo->prepare("INSERT INTO pru_feed_likes (id_post, id_pru_liker, created_at) VALUES (:post, :liker, NOW())")->execute([':post' => $id_post, ':liker' => $id_pru_str]);
+                $pdo->prepare("UPDATE pru_feed SET likes_count = likes_count + 1 WHERE id = :post")->execute([':post' => $id_post]);
+                echo json_encode(['status' => 'success', 'action' => 'liked']);
+            }
+        } catch (PDOException $e) {
+            echo json_encode(['status' => 'error', 'code' => 'PRU_500', 'message' => 'Erro PDO: ' . $e->getMessage()]);
+        }
+        break;
+
+    // Selo público. Pagamento e transferência acontecem antes, fora daqui.
+    case 'gift_post':
+        $jsonInput = json_decode(file_get_contents('php://input'), true);
+        $id_post   = isset($jsonInput['id_post']) ? (int)$jsonInput['id_post'] : 0;
+        $pixel     = isset($jsonInput['image_pixel']) ? trim($jsonInput['image_pixel']) : '';
+        $source    = (isset($jsonInput['source']) && $jsonInput['source'] === 'buy') ? 'buy' : 'inventory';
+        $idaction  = isset($jsonInput['idaction']) ? preg_replace('/[^A-Za-z0-9]/', '', $jsonInput['idaction']) : '';
+        if (!$id_post || $pixel === '') {
+            echo json_encode(['status' => 'error', 'code' => 'PRU_401', 'message' => 'Post ou imagepixel ausente.']);
+            exit;
+        }
+        if (strlen($pixel) > 10000) {
+            echo json_encode(['status' => 'error', 'code' => 'PRU_401', 'message' => 'Imagepixel acima de 10000.']);
+            exit;
+        }
+        try {
+            $visible = $db->select(
+                "SELECT f.id, f.id_pru_author
+                 FROM pru_feed f
+                 WHERE f.id = :post
+                   AND (
+                        f.id_pru_author = :me
+                        OR f.id_pru_author IN (SELECT id_friend FROM pru_tact WHERE id_pru = :me2)
+                   )",
+                [':post' => $id_post, ':me' => $id_pru_str, ':me2' => $id_pru_str]
+            );
+            if (empty($visible)) {
+                echo json_encode(['status' => 'error', 'code' => 'PRU_404', 'message' => 'Postagem nao encontrada.']);
+                exit;
+            }
+            pigeon_feed_gifts_ready($pdo);
+            $author = $visible[0]['id_pru_author'];
+            $stmt = $pdo->prepare(
+                "INSERT INTO pru_feed_gifts
+                    (id_post, image_pixel, idaction, source, id_pru_from)
+                 VALUES
+                    (:post, :pixel, :idaction, :source, :from_pru)"
+            );
+            $ok = $stmt->execute([
+                ':post' => $id_post,
+                ':pixel' => $pixel,
+                ':idaction' => $idaction === '' ? null : $idaction,
+                ':source' => $source,
+                ':from_pru' => $id_pru_str,
+            ]);
+            if (!$ok) {
+                echo json_encode(['status' => 'error', 'code' => 'PRU_500', 'message' => 'Falha ao selar o presente.']);
+                exit;
+            }
+            pigeon_track_route(
+                $pdo,
+                $id_pru_str,
+                $author,
+                $source === 'buy' ? 'Gift FreeMarket' : 'Gift ActionHash',
+                'normal'
+            );
+            $count = (int)$pdo->query("SELECT COUNT(*) FROM pru_feed_gifts WHERE id_post = " . (int)$id_post)->fetchColumn();
+            echo json_encode([
+                'status' => 'success',
+                'action' => 'gift_post',
+                'source' => $source,
+                'gift_id' => (int)$pdo->lastInsertId(),
+                'gift_count' => $count,
+            ]);
+        } catch (PDOException $e) {
+            $duplicate = $e->getCode() === '23000' || strpos($e->getMessage(), 'Duplicate') !== false;
+            echo json_encode([
+                'status' => 'error',
+                'code' => $duplicate ? 'PRU_409' : 'PRU_500',
+                'message' => $duplicate ? 'Este obj.ah ja foi presenteado.' : 'Erro PDO: ' . $e->getMessage(),
+            ]);
+        }
+        break;
+}
