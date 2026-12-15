@@ -34,6 +34,7 @@ abstract class InasxRepository {
     String seller = '',
     String kind = 'objah',
     String deliverTo = '',
+    String giftPost = '',
   });
 
   Future<Map<String, dynamic>> getFmOrder(String fmExt);
@@ -254,6 +255,7 @@ class CacheInasxRepository implements InasxRepository {
     String seller = '',
     String kind = 'objah',
     String deliverTo = '',
+    String giftPost = '',
   }) async {
     final cleanBuyer = buyer.trim();
     if (cleanBuyer.length != 12) {
@@ -277,6 +279,7 @@ class CacheInasxRepository implements InasxRepository {
             'seller': seller.trim(),
             'kind': kind.trim().isEmpty ? 'objah' : kind.trim(),
             if (deliverTo.trim().length == 12) 'deliver_to': deliverTo.trim(),
+            'giftPost': gift_Post.trim(),
           },
         )
         .timeout(const Duration(seconds: 20));
