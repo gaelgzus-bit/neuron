@@ -41,14 +41,14 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-
 
+      - name: Install dependencies
+        run: flutter pub get
+
       - name: Analyze Dart code
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
 
       # Ícones: só se mudou config/assets (opcional).
       # Se quiser sempre gerar, descomenta o step fixo abaixo.
-
-      - name: Install dependencies
-        run: flutter pub get
 
       - name: Generate App Icons
         run: dart run flutter_launcher_icons
