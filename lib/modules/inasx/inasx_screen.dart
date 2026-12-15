@@ -604,16 +604,32 @@ class _InasxPayRoutePanelState extends State<_InasxPayRoutePanel> {
 
       if (!mounted) return;
       setState(() => _statusMsg = msg);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(msg)),
-      );
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+
+      // Presente do Pigeon: devolve gift-seal com o id_pub do presenteado.
+      final afterPay = (params['after_pay'] ?? '').trim();
+      final giftPost = (params['gift_post'] ?? '').trim();
+      if (afterPay == 'gift-seal' && giftPost.isNotEmpty) {
+        await context.read<EnxRouter>().open(
+              EnxRoute(
+                module: EnxModule.pigeon,
+                action: 'gift-seal',
+                params: {
+                  'gift_post': giftPost,
+                  'image_pixel': (params['image_pixel'] ?? '').trim(),
+                  'idaction': idaction,
+                  'source': (params['source'] ?? 'buy').trim(),
+                  'gift_owner': (params['gift_owner'] ?? '').trim(),
+                  'author_pru': (params['author_pru'] ?? '').trim(),
+                },
+              ),
+            );
+      }
     } catch (e) {
       if (!mounted) return;
       final err = e.toString();
       setState(() => _statusMsg = err);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(err)),
-      );
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
