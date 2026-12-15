@@ -661,7 +661,7 @@ class _GiftSlideshowState extends State<_GiftSlideshow> {
             duration: const Duration(milliseconds: 280),
             child: _ImagePixelView(
               key: ValueKey('$safe:$code'),
-              child: PixelImage(ImagePixel: code),
+              child: PixelImage(imagePixel: code),
               fallback: widget.palette.textMuted,
             ),
           ),
