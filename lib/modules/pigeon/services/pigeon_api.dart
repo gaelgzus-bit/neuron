@@ -208,6 +208,7 @@ class PigeonApi {
             postId: _asInt(row['post_id']),
             author: PigeonProfile(
               id: authorId,
+              idPub: _string(row['id_pub_author']),
               name: _string(row['author_name']).isEmpty
                   ? authorId
                   : _string(row['author_name']),
