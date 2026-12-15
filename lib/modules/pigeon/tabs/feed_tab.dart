@@ -645,7 +645,8 @@ class _GiftSlideshowState extends State<_GiftSlideshow> {
   Widget build(BuildContext context) {
     if (widget.gifts.isEmpty) return const SizedBox.shrink();
     final safe = _index % widget.gifts.length;
-    final code = widget.gifts[safe].imagePixel;
+    final code = widget.gifts[safe].imagePixel.trim();
+
     return SizedBox(
       width: 48,
       height: 48,
@@ -659,10 +660,15 @@ class _GiftSlideshowState extends State<_GiftSlideshow> {
           borderRadius: BorderRadius.circular(5),
           child: AnimatedSwitcher(
             duration: const Duration(milliseconds: 280),
-            child: _ImagePixelView(
+            child: KeyedSubtree(
               key: ValueKey('$safe:$code'),
-              child: PixelImage(imagePixel: code),
-              fallback: widget.palette.textMuted,
+              child: code.isEmpty
+                  ? Icon(
+                      Icons.card_giftcard_rounded,
+                      size: 20,
+                      color: widget.palette.textMuted,
+                    )
+                  : PixelImage(imagePixel: code),
             ),
           ),
         ),
