@@ -261,6 +261,12 @@ class CacheInasxRepository implements InasxRepository {
     if (cleanBuyer.length != 12) {
       throw StateError('buyer ausente: id_pub de 12 dígitos.');
     }
+    final cleanDeliverTo = deliverTo.trim();
+    final cleanGiftPost = giftPost.trim();
+    if (cleanGiftPost.isNotEmpty &&
+        (cleanDeliverTo.length != 12 || int.tryParse(cleanGiftPost) == null)) {
+      throw StateError('id_pub do presenteado ou id_post inválido.');
+    }
 
     final response = await http
         .post(
@@ -278,8 +284,8 @@ class CacheInasxRepository implements InasxRepository {
             'buyer': cleanBuyer,
             'seller': seller.trim(),
             'kind': kind.trim().isEmpty ? 'objah' : kind.trim(),
-            if (deliverTo.trim().length == 12) 'deliver_to': deliverTo.trim(),
-            'giftPost': gift_Post.trim(),
+            if (cleanGiftPost.isNotEmpty) 'deliver_to': cleanDeliverTo,
+            if (cleanGiftPost.isNotEmpty) 'id_post': cleanGiftPost,
           },
         )
         .timeout(const Duration(seconds: 20));

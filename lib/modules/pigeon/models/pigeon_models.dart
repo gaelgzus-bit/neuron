@@ -4,6 +4,7 @@ class PigeonProfile {
   const PigeonProfile({
     required this.name,
     required this.id,
+    this.idPub,
     this.bio = '',
     this.isOnline = false,
     this.verification = PigeonVerification.none,
@@ -14,6 +15,7 @@ class PigeonProfile {
 
   final String name;
   final String id;
+  final String? idPub;
   final String bio;
   final bool isOnline;
   final PigeonVerification verification;

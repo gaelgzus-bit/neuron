@@ -555,11 +555,16 @@ class _PigeonScreenState extends State<PigeonScreen>
     );
     if (!mounted || item == null) return;
     final buyer = (context.read<AuthState>().publicId ?? '').trim();
+    final giftOwner = (post.author.idPub ?? '').trim();
     final seller = item.owner.trim();
     final value = item.salePrice.trim();
     final pixel = (item.imagePixel ?? '').trim();
     if (buyer.length != 12 || seller.length != 12 || value.isEmpty || pixel.isEmpty) {
       _showMessage('Compra incompleta. Confere id, preço e imagepixel.');
+      return;
+    }
+    if (giftOwner.length != 12) {
+      _showMessage('O feed não informou o id_pub do autor deste post.');
       return;
     }
     await context.read<EnxRouter>().open(
@@ -577,6 +582,8 @@ class _PigeonScreenState extends State<PigeonScreen>
           'return': 'pigeon',
           'return_ref': '$postId',
           'gift_post': '$postId',
+          'gift_owner': giftOwner,
+          'author_pru': post.author.id.trim(),
           'image_pixel': pixel,
           'source': 'buy',
         },
@@ -589,15 +596,13 @@ class _PigeonScreenState extends State<PigeonScreen>
     if (postId == null) return;
 
     final authorPru = post.author.id.trim();
+    final authorPub = (post.author.idPub ?? '').trim();
     final sessionPub = (context.read<AuthState>().publicId ?? '').trim();
     final isMyPost =
         _currentUser != null && authorPru == _currentUser!.id.trim();
-
-    String? transferOwner;
-    if (authorPru.length == 12) {
-      transferOwner = authorPru;
-    } else if (isMyPost && sessionPub.length == 12) {
-      transferOwner = sessionPub;
+    var giftOwner = authorPub.length == 12 ? authorPub : '';
+    if (giftOwner.isEmpty && isMyPost && sessionPub.length == 12) {
+      giftOwner = sessionPub;
     }
 
     final items = await _loadObjAh(store: false);
@@ -620,6 +625,10 @@ class _PigeonScreenState extends State<PigeonScreen>
       _showMessage('Este obj.ah não tem imagepixel.');
       return;
     }
+    if (giftOwner.length != 12) {
+      _showMessage('O feed não informou o id_pub do autor deste post.');
+      return;
+    }
 
     try {
       await _sealGift(
@@ -629,21 +638,13 @@ class _PigeonScreenState extends State<PigeonScreen>
         source: 'inventory',
       );
 
-      if (transferOwner != null) {
-        await _actionHashRepository().setExecutes(
-          idaction: item.idaction,
-          executes: 'transation',
-          newOwner: transferOwner,
-        );
-        if (!mounted) return;
-        _showMessage('Presente selado e transferência pedida ao ActionHash.');
-      } else {
-        if (!mounted) return;
-        _showMessage(
-          'Presente selado no post. Transferência ActionHash pulada: '
-          'autor só tem id_pru (${authorPru.length} dígitos), falta id_pub.',
-        );
-      }
+      await _actionHashRepository().setExecutes(
+        idaction: item.idaction,
+        executes: 'transation',
+        newOwner: giftOwner,
+      );
+      if (!mounted) return;
+      _showMessage('Presente selado e transferência pedida ao ActionHash.');
     } catch (error) {
       _showMessage('Não foi possível presentear: $error');
     }

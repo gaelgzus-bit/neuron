@@ -564,6 +564,8 @@ class _InasxPayRoutePanelState extends State<_InasxPayRoutePanel> {
         (params['value'] ?? params['price'] ?? route.price ?? '').trim();
     final seller = (params['seller'] ?? '').trim();
     final buyer = (params['buyer'] ?? '').trim();
+    final deliverTo = (params['gift_owner'] ?? '').trim();
+    final giftPost = (params['gift_post'] ?? '').trim();
     final kind = (params['kind'] ?? '').trim().isEmpty
         ? 'objah'
         : params['kind']!.trim();
@@ -577,6 +579,11 @@ class _InasxPayRoutePanelState extends State<_InasxPayRoutePanel> {
     }
     if (idaction.isEmpty || value.isEmpty) {
       setState(() => _statusMsg = 'idaction ou valor ausente.');
+      return;
+    }
+    if (giftPost.isNotEmpty &&
+        (deliverTo.length != 12 || int.tryParse(giftPost) == null)) {
+      setState(() => _statusMsg = 'id_pub do presenteado ou id_post inválido.');
       return;
     }
 
@@ -595,6 +602,8 @@ class _InasxPayRoutePanelState extends State<_InasxPayRoutePanel> {
         buyer: buyer,
         seller: seller,
         kind: kind,
+        deliverTo: deliverTo,
+        giftPost: giftPost,
       );
 
       final msg = result['message']?.toString() ??
@@ -608,7 +617,6 @@ class _InasxPayRoutePanelState extends State<_InasxPayRoutePanel> {
 
       // Presente do Pigeon: devolve gift-seal com o id_pub do presenteado.
       final afterPay = (params['after_pay'] ?? '').trim();
-      final giftPost = (params['gift_post'] ?? '').trim();
       if (afterPay == 'gift-seal' && giftPost.isNotEmpty) {
         await context.read<EnxRouter>().open(
               EnxRoute(

@@ -81,6 +81,8 @@ class InasxState extends ChangeNotifier {
     String buyer = '',
     String seller = '',
     String kind = 'objah',
+    String deliverTo = '',
+    String giftPost = '',
   }) async {
     final result = await _repository.createFmOrder(
       fmExt: fmExt,
@@ -90,6 +92,8 @@ class InasxState extends ChangeNotifier {
       buyer: buyer,
       seller: seller,
       kind: kind,
+      deliverTo: deliverTo,
+      giftPost: giftPost,
     );
     // Saldo pode ter sido reservado via moneyorder; recarrega snapshot.
     await load();
