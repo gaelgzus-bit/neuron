@@ -660,7 +660,7 @@ class _GiftSlideshowState extends State<_GiftSlideshow> {
             duration: const Duration(milliseconds: 280),
             child: _ImagePixelView(
               key: ValueKey('$safe:$code'),
-              code: code,
+              child: PixelImage(ImagePixel: code),
               fallback: widget.palette.textMuted,
             ),
           ),
@@ -668,68 +668,4 @@ class _GiftSlideshowState extends State<_GiftSlideshow> {
       ),
     );
   }
-}
-
-/// 32×32 a partir de 1024 cores `#RRGGBB` ou `RRGGBB` em sequência.
-class _ImagePixelView extends StatelessWidget {
-  const _ImagePixelView({
-    required this.code,
-    required this.fallback,
-    super.key,
-  });
-
-  final String code;
-  final Color fallback;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = _decodeImagePixel(code);
-    if (colors == null) {
-      return ColoredBox(
-        color: fallback.withValues(alpha: 0.15),
-        child: Icon(Icons.grid_on, size: 16, color: fallback),
-      );
-    }
-    return CustomPaint(
-      painter: _PixelPainter(colors),
-      child: const SizedBox.expand(),
-    );
-  }
-}
-
-class _PixelPainter extends CustomPainter {
-  _PixelPainter(this.colors);
-
-  final List<Color> colors;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const n = 32;
-    final pw = size.width / n;
-    final ph = size.height / n;
-    final paint = Paint();
-    for (var i = 0; i < colors.length && i < n * n; i++) {
-      paint.color = colors[i];
-      canvas.drawRect(
-        Rect.fromLTWH((i % n) * pw, (i ~/ n) * ph, pw + 0.5, ph + 0.5),
-        paint,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _PixelPainter oldDelegate) =>
-      oldDelegate.colors != colors;
-}
-
-List<Color>? _decodeImagePixel(String raw) {
-  final cleaned = raw.replaceAll(RegExp(r'[^0-9a-fA-F]'), '');
-  if (cleaned.length != 32 * 32 * 6) return null;
-  final colors = <Color>[];
-  for (var i = 0; i < cleaned.length; i += 6) {
-    final value = int.tryParse(cleaned.substring(i, i + 6), radix: 16);
-    if (value == null) return null;
-    colors.add(Color(0xFF000000 | value));
-  }
-  return colors;
 }
