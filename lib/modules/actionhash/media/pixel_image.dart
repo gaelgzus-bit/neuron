@@ -3,9 +3,10 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
-/// Renders the editor's `P{paletteSize}|RRGGBB,...|indices` image_pixel format.
-/// Accepts either one hex nibble per pixel for palettes up to 16 colors or
-/// two hexadecimal characters per pixel for byte-indexed palettes.
+/// Formato do editor: `P{paletteSize}|RRGGBB,...|indices`
+/// - até 16 cores: 1 nibble por pixel (1024 hex)
+/// - até 256 cores: 1 byte por pixel (2048 hex)
+/// Cor de paleta `000000` → transparente (sem bloco preto).
 class PixelImage extends StatefulWidget {
   const PixelImage({required this.imagePixel, super.key});
 
@@ -17,7 +18,7 @@ class PixelImage extends StatefulWidget {
 
 class _PixelImageState extends State<PixelImage> {
   ui.Image? _image;
-  bool _invalidPixel = false;
+  bool _invalid = false;
   int _loadGeneration = 0;
 
   @override
@@ -29,7 +30,9 @@ class _PixelImageState extends State<PixelImage> {
   @override
   void didUpdateWidget(covariant PixelImage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.imagePixel != widget.imagePixel) _loadImage();
+    if (oldWidget.imagePixel != widget.imagePixel) {
+      _loadImage();
+    }
   }
 
   void _loadImage() {
@@ -38,25 +41,25 @@ class _PixelImageState extends State<PixelImage> {
     try {
       data = _PixelImageData.parse(widget.imagePixel);
     } on FormatException catch (error) {
-      debugPrint('[PixelImage] Invalid image_pixel: ${error.message}');
-      _clearImage(invalid: true);
+      debugPrint('[PixelImage] inválido: ${error.message}');
+      _setEmpty(invalid: true);
       return;
     }
 
     if (data == null) {
-      _clearImage(invalid: false);
+      _setEmpty(invalid: false);
       return;
     }
-    _clearImage(invalid: false);
 
     final rgba = Uint8List(data.indices.length * 4);
     for (var i = 0; i < data.indices.length; i++) {
-      final color = data.palette[data.indices[i]];
+      final color = data.palette[data.indices[i]] & 0xFFFFFF;
       final offset = i * 4;
       rgba[offset] = (color >> 16) & 0xFF;
       rgba[offset + 1] = (color >> 8) & 0xFF;
       rgba[offset + 2] = color & 0xFF;
-      rgba[offset + 3] = 0xFF;
+      // #000000 = fundo invisível
+      rgba[offset + 3] = color == 0 ? 0x00 : 0xFF;
     }
 
     ui.decodeImageFromPixels(
@@ -70,17 +73,24 @@ class _PixelImageState extends State<PixelImage> {
           return;
         }
         final previous = _image;
-        setState(() => _image = decoded);
+        setState(() {
+          _image = decoded;
+          _invalid = false;
+        });
         previous?.dispose();
       },
       rowBytes: 32 * 4,
     );
   }
 
-  void _clearImage({required bool invalid}) {
+  void _setEmpty({required bool invalid}) {
     _image?.dispose();
     _image = null;
-    _invalidPixel = invalid;
+    if (mounted) {
+      setState(() => _invalid = invalid);
+    } else {
+      _invalid = invalid;
+    }
   }
 
   @override
@@ -92,17 +102,14 @@ class _PixelImageState extends State<PixelImage> {
 
   @override
   Widget build(BuildContext context) {
-    if (_invalidPixel) {
-      return const Tooltip(
-        message: 'Imagepixel inválido',
-        child: ColoredBox(
-          color: Color(0xFF704B42),
-          child: Center(
-            child: Icon(
-              Icons.broken_image_outlined,
-              color: Colors.white70,
-              size: 14,
-            ),
+    if (_invalid) {
+      return const ColoredBox(
+        color: Color(0xFF704B42),
+        child: Center(
+          child: Icon(
+            Icons.broken_image_outlined,
+            color: Colors.white70,
+            size: 14,
           ),
         ),
       );
@@ -128,75 +135,70 @@ class _PixelImageData {
   final List<int> indices;
 
   static _PixelImageData? parse(String? source) {
-    if (source == null || source.trim().isEmpty) return null;
-    final parts = source.trim().split('|');
+    if (source == null) return null;
+    final trimmed = source.trim();
+    if (trimmed.isEmpty) return null;
+
+    final parts = trimmed.split('|');
     if (parts.length != 3) {
-      _invalid('expected P{n}|palette|indices');
+      throw const FormatException('expected P{n}|palette|indices');
     }
 
-    final header = RegExp(r'^P\d{1,3}$').hasMatch(parts[0])
-        ? parts[0].substring(1)
-        : null;
-    final paletteSize = int.tryParse(header ?? '');
+    final headerMatch = RegExp(r'^P(\d{1,3})$').firstMatch(parts[0]);
+    final paletteSize = int.tryParse(headerMatch?.group(1) ?? '');
     if (paletteSize == null || paletteSize < 1 || paletteSize > 256) {
-      _invalid('palette size must be between 1 and 256');
+      throw const FormatException('palette size must be 1..256');
     }
 
     final palette = <int>[];
     for (final entry in parts[1].split(',')) {
-      if (!RegExp(r'^[0-9a-fA-F]{6}$').hasMatch(entry)) {
-        _invalid('palette entries must be six-digit RGB hex colors');
+      final cell = entry.trim();
+      if (!RegExp(r'^[0-9a-fA-F]{6}$').hasMatch(cell)) {
+        throw const FormatException('palette entry must be RRGGBB');
       }
-      final color = int.tryParse(entry, radix: 16);
-      if (color == null) _invalid('palette contains an invalid color');
+      final color = int.tryParse(cell, radix: 16);
+      if (color == null) {
+        throw const FormatException('invalid palette color');
+      }
       palette.add(color);
     }
     if (palette.length != paletteSize) {
-      _invalid('palette size does not match the P header');
+      throw const FormatException('palette length != P header');
     }
 
-    final encodedIndices = parts[2];
-    final indices = <int>[];
-    final usesNibbleIndices = encodedIndices.length == _pixelCount;
-    final expectedLength = usesNibbleIndices
-        ? _pixelCount
-        : _pixelCount * 2;
-    if (paletteSize > 16 && usesNibbleIndices) {
-      _invalid('palettes above 16 colors require byte-sized indices');
+    final encoded = parts[2].trim();
+    final usesNibble = encoded.length == _pixelCount;
+    final expected = usesNibble ? _pixelCount : _pixelCount * 2;
+    if (paletteSize > 16 && usesNibble) {
+      throw const FormatException('>16 colors need byte indices');
     }
-    if (encodedIndices.length != expectedLength) {
-      _invalid('expected 1024 nibble or 2048 byte-index hex digits');
+    if (encoded.length != expected) {
+      throw const FormatException('need 1024 nibble or 2048 byte hex digits');
     }
     if (!RegExp(
-      usesNibbleIndices
-          ? r'^[0-9a-fA-F]{1024}$'
-          : r'^[0-9a-fA-F]{2048}$',
-    ).hasMatch(encodedIndices)) {
-      _invalid('indices must contain only hexadecimal digits');
+      usesNibble ? r'^[0-9a-fA-F]{1024}$' : r'^[0-9a-fA-F]{2048}$',
+    ).hasMatch(encoded)) {
+      throw const FormatException('indices must be hex');
     }
-    if (usesNibbleIndices) {
-      for (final digit in encodedIndices.split('')) {
-        final index = int.tryParse(digit, radix: 16);
-        if (index == null) _invalid('indices contain an invalid value');
+
+    final indices = <int>[];
+    if (usesNibble) {
+      for (var i = 0; i < encoded.length; i++) {
+        final index = int.parse(encoded[i], radix: 16);
         indices.add(index);
       }
     } else {
-      for (var offset = 0; offset < encodedIndices.length; offset += 2) {
-        final index = int.tryParse(
-          encodedIndices.substring(offset, offset + 2),
-          radix: 16,
-        );
-        if (index == null) _invalid('indices contain an invalid value');
+      for (var i = 0; i < encoded.length; i += 2) {
+        final index = int.parse(encoded.substring(i, i + 2), radix: 16);
         indices.add(index);
       }
     }
 
     if (indices.length != _pixelCount ||
-        indices.any((index) => index < 0 || index >= palette.length)) {
-      _invalid('an index points outside the palette');
+        indices.any((i) => i < 0 || i >= palette.length)) {
+      throw const FormatException('index out of palette range');
     }
+
     return _PixelImageData(palette: palette, indices: indices);
   }
-
-  static Never _invalid(String reason) => throw FormatException(reason);
 }
