@@ -10,8 +10,9 @@ import '../../core/enxos/enx_router.dart';
 import '../../core/enxos/enxos_shell.dart';
 import '../../core/enxos/enxos_theme.dart';
 import '../../core/enxos/module_state.dart';
-import '../../modules/actionhash/provider/actionhash_repository.dart';
-import '../../modules/actionhash/models/obj_ah_item.dart';
+import '../actionhash/provider/actionhash_repository.dart';
+import '../actionhash/media/pixel_image.dart';
+import '../actionhash/models/obj_ah_item.dart';
 import 'chat_detail_view.dart';
 import 'dialogs/pigeon_add_contact_dialog.dart';
 import 'models/pigeon_models.dart';
@@ -494,11 +495,25 @@ class _PigeonScreenState extends State<PigeonScreen>
 
   void _onGiftReturn() {
     final route = _router?.active;
-    if (route == null ||
-        route.module != EnxModule.pigeon ||
-        route.action != 'gift-seal') {
+    if (route == null || route.module != EnxModule.pigeon) return;
+
+    if (route.action == 'gift-sheet') {
+      final postId = int.tryParse(route.params['gift_post'] ?? '');
+      _router?.clearActive();
+      if (postId == null) return;
+      PigeonFeedPost? post;
+      for (final item in _posts) {
+        if (item.postId == postId) {
+          post = item;
+          break;
+        }
+      }
+      if (post == null) return;
+      unawaited(_openGiftChoice(post));
       return;
     }
+
+    if (route.action != 'gift-seal') return;
     final postId = int.tryParse(
       route.params['gift_post'] ?? route.returnRef ?? '',
     );
@@ -523,6 +538,29 @@ class _PigeonScreenState extends State<PigeonScreen>
       _showMessage('A publicação não está disponível.');
       return;
     }
+
+    final unlocked = context.read<ModuleState>().isUnlocked(EnxModule.actionHash);
+    if (!unlocked) {
+      await context.read<EnxRouter>().open(
+        EnxRoute(
+          module: EnxModule.actionHash,
+          action: 'unlock',
+          params: {
+            'return': 'pigeon',
+            'return_ref': 'gift',
+            'gift_post': '$postId',
+            'after_unlock': 'gift-sheet',
+          },
+        ),
+      );
+      return;
+    }
+
+    await _openGiftChoice(post);
+  }
+
+  Future<void> _openGiftChoice(PigeonFeedPost post) async {
+    if (!mounted || post.postId == null) return;
     final palette = EnxosTheme.paletteOf(context);
     final choice = await showModalBottomSheet<String>(
       context: context,
@@ -555,16 +593,11 @@ class _PigeonScreenState extends State<PigeonScreen>
     );
     if (!mounted || item == null) return;
     final buyer = (context.read<AuthState>().publicId ?? '').trim();
-    final giftOwner = (post.author.idPub ?? '').trim();
     final seller = item.owner.trim();
     final value = item.salePrice.trim();
     final pixel = (item.imagePixel ?? '').trim();
     if (buyer.length != 12 || seller.length != 12 || value.isEmpty || pixel.isEmpty) {
       _showMessage('Compra incompleta. Confere id, preço e imagepixel.');
-      return;
-    }
-    if (giftOwner.length != 12) {
-      _showMessage('O feed não informou o id_pub do autor deste post.');
       return;
     }
     await context.read<EnxRouter>().open(
@@ -582,8 +615,6 @@ class _PigeonScreenState extends State<PigeonScreen>
           'return': 'pigeon',
           'return_ref': '$postId',
           'gift_post': '$postId',
-          'gift_owner': giftOwner,
-          'author_pru': post.author.id.trim(),
           'image_pixel': pixel,
           'source': 'buy',
         },
@@ -596,13 +627,15 @@ class _PigeonScreenState extends State<PigeonScreen>
     if (postId == null) return;
 
     final authorPru = post.author.id.trim();
-    final authorPub = (post.author.idPub ?? '').trim();
     final sessionPub = (context.read<AuthState>().publicId ?? '').trim();
     final isMyPost =
         _currentUser != null && authorPru == _currentUser!.id.trim();
-    var giftOwner = authorPub.length == 12 ? authorPub : '';
-    if (giftOwner.isEmpty && isMyPost && sessionPub.length == 12) {
-      giftOwner = sessionPub;
+
+    String? transferOwner;
+    if (authorPru.length == 12) {
+      transferOwner = authorPru;
+    } else if (isMyPost && sessionPub.length == 12) {
+      transferOwner = sessionPub;
     }
 
     final items = await _loadObjAh(store: false);
@@ -625,10 +658,6 @@ class _PigeonScreenState extends State<PigeonScreen>
       _showMessage('Este obj.ah não tem imagepixel.');
       return;
     }
-    if (giftOwner.length != 12) {
-      _showMessage('O feed não informou o id_pub do autor deste post.');
-      return;
-    }
 
     try {
       await _sealGift(
@@ -638,13 +667,21 @@ class _PigeonScreenState extends State<PigeonScreen>
         source: 'inventory',
       );
 
-      await _actionHashRepository().setExecutes(
-        idaction: item.idaction,
-        executes: 'transation',
-        newOwner: giftOwner,
-      );
-      if (!mounted) return;
-      _showMessage('Presente selado e transferência pedida ao ActionHash.');
+      if (transferOwner != null) {
+        await _actionHashRepository().setExecutes(
+          idaction: item.idaction,
+          executes: 'transation',
+          newOwner: transferOwner,
+        );
+        if (!mounted) return;
+        _showMessage('Presente selado e transferência pedida ao ActionHash.');
+      } else {
+        if (!mounted) return;
+        _showMessage(
+          'Presente selado no post. Transferência ActionHash pulada: '
+          'autor só tem id_pru (${authorPru.length} dígitos), falta id_pub.',
+        );
+      }
     } catch (error) {
       _showMessage('Não foi possível presentear: $error');
     }
@@ -685,45 +722,83 @@ class _PigeonScreenState extends State<PigeonScreen>
       context: context,
       backgroundColor: palette.modal,
       showDragHandle: true,
+      isScrollControlled: true,
       builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  title,
-                  style: TextStyle(
-                    color: palette.textPrimary,
-                    fontWeight: FontWeight.w700,
+        child: SizedBox(
+          height: 420,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    title,
+                    style: TextStyle(
+                      color: palette.textPrimary,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ),
-            ),
-            SizedBox(
-              height: 320,
-              child: ListView.separated(
-                itemCount: items.length,
-                separatorBuilder: (_, index) => const Divider(height: 1),
-                itemBuilder: (_, index) {
-                  final item = items[index];
-                  return ListTile(
-                    title: Text(
-                      item.displayName,
-                      style: TextStyle(color: palette.textPrimary),
-                    ),
-                    subtitle: Text(
-                      '${item.idaction} · ${item.salePrice}',
-                      style: TextStyle(color: palette.textSecondary),
-                    ),
-                    onTap: () => Navigator.pop(sheetContext, item),
-                  );
-                },
+              Expanded(
+                child: GridView.builder(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 3,
+                    mainAxisSpacing: 10,
+                    crossAxisSpacing: 10,
+                    childAspectRatio: 0.72,
+                  ),
+                  itemCount: items.length,
+                  itemBuilder: (_, index) {
+                    final item = items[index];
+                    return Material(
+                      color: palette.card,
+                      borderRadius: BorderRadius.circular(10),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () => Navigator.pop(sheetContext, item),
+                        child: Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Column(
+                            children: [
+                              Expanded(
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(6),
+                                  child: PixelImage(imagePixel: item.imagePixel),
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                item.displayName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: palette.textPrimary,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              Text(
+                                item.salePrice,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: palette.textSecondary,
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -1089,3 +1164,4 @@ class _GiftChoice extends StatelessWidget {
     );
   }
 }
+\n
