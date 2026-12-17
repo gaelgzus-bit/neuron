@@ -361,6 +361,7 @@ class _PostCard extends StatelessWidget {
     required this.onEdit,
     required this.onDelete,
     required this.onReport,
+    super.key,
   });
 
   final PigeonFeedPost post;
