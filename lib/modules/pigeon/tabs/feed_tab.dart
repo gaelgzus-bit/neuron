@@ -20,6 +20,8 @@ class FeedTab extends StatefulWidget {
     required this.onDeletePost,
     required this.onReportPost,
     required this.onGiftPost,
+    this.scrollToPostId,
+    this.scrollToPostKey,
     super.key,
   });
 
@@ -36,6 +38,8 @@ class FeedTab extends StatefulWidget {
 
   /// Abre a loja/inventário ActionHash. O feed só pede o presente.
   final Future<void> Function(PigeonFeedPost post) onGiftPost;
+  final int? scrollToPostId;
+  final GlobalKey? scrollToPostKey;
 
   @override
   State<FeedTab> createState() => _FeedTabState();
@@ -253,6 +257,9 @@ class _FeedTabState extends State<FeedTab> {
         const SizedBox(height: 6),
         for (final post in widget.posts)
           _PostCard(
+            key: post.postId == widget.scrollToPostId
+                ? widget.scrollToPostKey
+                : null,
             post: post,
             primary: widget.primary,
             palette: widget.palette,
