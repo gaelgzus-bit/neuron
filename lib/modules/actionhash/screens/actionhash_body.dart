@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/enxos/enx_module.dart';
+import '../../../core/enxos/enx_route.dart';
+import '../../../core/enxos/enx_router.dart';
 import '../../../core/enxos/enxos_theme.dart';
 import '../../../core/enxos/module_state.dart';
 import '../provider/actionhash_repository.dart';
@@ -23,24 +27,71 @@ class ActionHashBody extends StatefulWidget {
 
 class _ActionHashBodyState extends State<ActionHashBody> {
   ActionHashState? _state;
+  EnxRouter? _router;
+  bool _returningToPigeon = false;
 
   @override
   void initState() {
     super.initState();
     final modules = context.read<ModuleState>();
-    final state = ActionHashState(
-      repository: CacheActionHashRepository(
-        cookie: () => modules.sessionCookieFor(EnxModule.actionHash),
-      ),
-    );
-    _state = state;
-    state.load();
+    final route = context.read<EnxRouter>().active;
+    final isGiftUnlockReturn =
+        route?.module == EnxModule.actionHash &&
+        route?.action == 'gift-unlock' &&
+        route?.params['after_unlock'] == 'gift-sheet' &&
+        route?.params['return'] == 'pigeon' &&
+        modules.isUnlocked(EnxModule.actionHash);
+    if (!isGiftUnlockReturn) {
+      final state = ActionHashState(
+        repository: CacheActionHashRepository(
+          cookie: () => modules.sessionCookieFor(EnxModule.actionHash),
+        ),
+      );
+      _state = state;
+      state.load();
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _router = context.read<EnxRouter>()..addListener(_handleGiftUnlockRoute);
+      _handleGiftUnlockRoute();
+    });
   }
 
   @override
   void dispose() {
+    _router?.removeListener(_handleGiftUnlockRoute);
     _state?.dispose();
     super.dispose();
+  }
+
+  void _handleGiftUnlockRoute() {
+    final router = _router;
+    final route = router?.active;
+    if (_returningToPigeon ||
+        route == null ||
+        route.module != EnxModule.actionHash ||
+        route.action != 'gift-unlock' ||
+        route.params['after_unlock'] != 'gift-sheet' ||
+        route.params['return'] != 'pigeon' ||
+        !context.read<ModuleState>().isUnlocked(EnxModule.actionHash)) {
+      return;
+    }
+
+    final postId = int.tryParse(route.params['gift_post'] ?? '');
+    if (postId == null) return;
+
+    _returningToPigeon = true;
+    // Pigeon's previous screen was replaced by the unlock flow; reopen it
+    // with the post ID so it can restore the gift sheet after loading the feed.
+    unawaited(
+      router!.open(
+        EnxRoute(
+          module: EnxModule.pigeon,
+          action: 'gift-sheet',
+          params: {'gift_post': '$postId'},
+        ),
+      ),
+    );
   }
 
   @override
