@@ -425,6 +425,10 @@ class _PostCard extends StatelessWidget {
                   ],
                 ),
               ),
+              if (gifts.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                _GiftSlideshow(gifts: gifts, palette: palette),
+              ],
               PopupMenuButton<String>(
                 icon: Icon(
                   Icons.more_horiz,
@@ -459,24 +463,13 @@ class _PostCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Text(
-                  post.content,
-                  style: TextStyle(
-                    color: palette.textPrimary,
-                    fontSize: 13,
-                    height: 1.35,
-                  ),
-                ),
-              ),
-              if (gifts.isNotEmpty) ...[
-                const SizedBox(width: 8),
-                _GiftSlideshow(gifts: gifts, palette: palette),
-              ],
-            ],
+          Text(
+            post.content,
+            style: TextStyle(
+              color: palette.textPrimary,
+              fontSize: 13,
+              height: 1.35,
+            ),
           ),
           if (imageUrl != null) ...[
             const SizedBox(height: 8),

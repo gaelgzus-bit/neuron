@@ -70,6 +70,7 @@ class _PigeonScreenState extends State<PigeonScreen>
       ..addListener(_handleTabChange);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _router = context.read<EnxRouter>()..addListener(_onGiftReturn);
+      _onGiftReturn();
       _initialize();
       _loadSoundPreference();
     });
@@ -171,6 +172,7 @@ class _PigeonScreenState extends State<PigeonScreen>
         _isLoading = false;
         _hasLoadedData = true;
       });
+      _onGiftReturn();
       if ((hasNewIncoming || hasNewPost) && _notificationSoundEnabled) {
         try {
           await PigeonNotificationSound.playPreview();
@@ -498,6 +500,7 @@ class _PigeonScreenState extends State<PigeonScreen>
     if (route == null || route.module != EnxModule.pigeon) return;
 
     if (route.action == 'gift-sheet') {
+      if (!_hasLoadedData) return;
       final postId = int.tryParse(route.params['gift_post'] ?? '');
       _router?.clearActive();
       if (postId == null) return;
@@ -539,18 +542,20 @@ class _PigeonScreenState extends State<PigeonScreen>
       return;
     }
 
-    final unlocked = context.read<ModuleState>().isUnlocked(EnxModule.actionHash);
+    final unlocked = context
+        .read<ModuleState>()
+        .isUnlocked(EnxModule.actionHash);
     if (!unlocked) {
       await context.read<EnxRouter>().open(
         EnxRoute(
           module: EnxModule.actionHash,
-          action: 'unlock',
           params: {
             'return': 'pigeon',
             'return_ref': 'gift',
             'gift_post': '$postId',
             'after_unlock': 'gift-sheet',
           },
+          action: 'gift-unlock',
         ),
       );
       return;
@@ -748,7 +753,7 @@ class _PigeonScreenState extends State<PigeonScreen>
                     crossAxisCount: 3,
                     mainAxisSpacing: 10,
                     crossAxisSpacing: 10,
-                    childAspectRatio: 0.72,
+                    childAspectRatio: 0.78,
                   ),
                   itemCount: items.length,
                   itemBuilder: (_, index) {
