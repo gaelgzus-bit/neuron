@@ -85,6 +85,24 @@ class ObjAhItem {
       return fallback;
     }
 
+    String? imagePixelValue() {
+      for (final key in const [
+        'image_pixel',
+        'imagepixel',
+        'imagePixel',
+        'pixel',
+      ]) {
+        final value = r[key]?.toString().trim();
+        if (value != null &&
+            value.isNotEmpty &&
+            !const {'null', 'undefined', 'false', '[]', '{}', '0'}
+                .contains(value.toLowerCase())) {
+          return value;
+        }
+      }
+      return null;
+    }
+
     return ObjAhItem(
       id: r['id'] is int ? r['id'] as int : int.tryParse('${r['id']}') ?? 0,
       idaction: '${r['idaction'] ?? ''}',
@@ -93,14 +111,12 @@ class ObjAhItem {
       owner: '${r['owner'] ?? ''}',
       createdAt: parseTs(r['created_at']),
       updatedAt: r['updated_at'] != null ? parseTs(r['updated_at']) : null,
-      imagePixel:
-          (r['image_pixel'] ?? r['imagepixel'] ?? r['imagePixel'] ?? r['pixel'])
-              ?.toString(),
+      imagePixel: imagePixelValue(),
       planted: r['planted']?.toString(),
       contentJson: r['content_json']?.toString(),
       limited: asBool(r['limited']),
       limite: r['limite']?.toString(),
-      transferable: asBool(r['transferable'], fallback: true),
+      transferable: asBool(r['transferable']),
       used: asBool(r['used']),
       executes: '${r['executes'] ?? 'none'}',
       log: r['log']?.toString(),

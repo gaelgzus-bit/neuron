@@ -4,7 +4,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 /// Renders the editor's `P{paletteSize}|RRGGBB,...|indices` image_pixel format.
-/// The 1,024 palette indices are encoded as two hexadecimal characters each.
+/// Accepts either one hex nibble per pixel for palettes up to 16 colors or
+/// two hexadecimal characters per pixel for byte-indexed palettes.
 class PixelImage extends StatefulWidget {
   const PixelImage({required this.imagePixel, super.key});
 
@@ -120,16 +121,34 @@ class _PixelImageData {
 
     final encodedIndices = parts[2];
     final indices = <int>[];
-    if (!RegExp(r'^[0-9a-fA-F]{2048}$').hasMatch(encodedIndices)) {
+    final usesNibbleIndices = encodedIndices.length == _pixelCount;
+    final expectedLength = usesNibbleIndices
+        ? _pixelCount
+        : _pixelCount * 2;
+    if ((paletteSize > 16 && usesNibbleIndices) ||
+        encodedIndices.length != expectedLength ||
+        !RegExp(
+          usesNibbleIndices
+              ? r'^[0-9a-fA-F]{1024}$'
+              : r'^[0-9a-fA-F]{2048}$',
+        ).hasMatch(encodedIndices)) {
       return null;
     }
-    for (var offset = 0; offset < encodedIndices.length; offset += 2) {
-      final index = int.tryParse(
-        encodedIndices.substring(offset, offset + 2),
-        radix: 16,
-      );
-      if (index == null) return null;
-      indices.add(index);
+    if (usesNibbleIndices) {
+      for (final digit in encodedIndices.split('')) {
+        final index = int.tryParse(digit, radix: 16);
+        if (index == null) return null;
+        indices.add(index);
+      }
+    } else {
+      for (var offset = 0; offset < encodedIndices.length; offset += 2) {
+        final index = int.tryParse(
+          encodedIndices.substring(offset, offset + 2),
+          radix: 16,
+        );
+        if (index == null) return null;
+        indices.add(index);
+      }
     }
 
     if (indices.length != _pixelCount ||

@@ -686,13 +686,22 @@ class _PigeonScreenState extends State<PigeonScreen>
       );
       return;
     }
+    if (giftOwner == (context.read<AuthState>().publicId ?? '').trim()) {
+      _showMessage('O ActionHash não permite transferir um obj.ah para si.');
+      return;
+    }
 
     final items = await _loadObjAh(store: false);
     if (!mounted || items == null) return;
 
     final ready = items.where((item) {
       final pixel = (item.imagePixel ?? '').trim();
-      return pixel.isNotEmpty && item.transferable && item.executes == 'none';
+      final executes = item.executes.trim().toLowerCase();
+      final isPending = executes.isNotEmpty && executes != 'none';
+      return pixel.isNotEmpty &&
+          item.transferable &&
+          !item.used &&
+          !isPending;
     }).toList(growable: false);
 
     final item = await _pickObjAh(
