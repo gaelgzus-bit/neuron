@@ -74,13 +74,17 @@ class CacheActionHashRepository implements ActionHashRepository {
     required String executes,
     String? newOwner,
   }) async {
+    final cleanIdaction = idaction.trim();
+    if (cleanIdaction.isEmpty) {
+      throw StateError('idaction ausente para atualizar o obj.ah.');
+    }
     if (!const {'use', 'transation', 'burn'}.contains(executes)) {
       throw StateError('Ação inválida para o obj.ah.');
     }
 
     final body = <String, String>{
       'action': 'set_executes',
-      'idaction': idaction,
+      'idaction': cleanIdaction,
       'executes': executes,
     };
     if (executes == 'transation') {

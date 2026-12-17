@@ -546,7 +546,9 @@ class _PigeonScreenState extends State<PigeonScreen>
         imagePixel: pixel,
         idaction: idaction,
         source: source,
-      ),
+      ).catchError((Object error) {
+        _showMessage('Não foi possível registrar o presente: $error');
+      }),
     );
   }
 
@@ -699,6 +701,7 @@ class _PigeonScreenState extends State<PigeonScreen>
       final executes = item.executes.trim().toLowerCase();
       final isPending = executes.isNotEmpty && executes != 'none';
       return pixel.isNotEmpty &&
+          item.idaction.trim().isNotEmpty &&
           item.transferable &&
           !item.used &&
           !isPending;
@@ -707,33 +710,46 @@ class _PigeonScreenState extends State<PigeonScreen>
     final item = await _pickObjAh(
       ready,
       title: 'Do inventário',
-      empty: 'Nenhum obj.ah livre, transferível e com imagepixel.',
+      empty: 'Nenhum obj.ah livre, transferível, com idaction e imagepixel.',
     );
     if (!mounted || item == null) return;
 
     final pixel = (item.imagePixel ?? '').trim();
-    if (pixel.isEmpty) {
-      _showMessage('Este obj.ah não tem imagepixel.');
+    final idaction = item.idaction.trim();
+    if (pixel.isEmpty || idaction.isEmpty) {
+      _showMessage('Este obj.ah não tem idaction ou imagepixel válido.');
       return;
     }
 
     try {
-      // ActionHash must finish the transfer before Pigeon publishes the gift.
       await _actionHashRepository().setExecutes(
-        idaction: item.idaction,
+        idaction: idaction,
         executes: 'transation',
         newOwner: giftOwner,
       );
+    } catch (error) {
+      _showMessage(
+        'Não foi possível confirmar a solicitação de transferência: $error. '
+        'Confira o ActionHash antes de tentar novamente.',
+      );
+      return;
+    }
+
+    try {
       await _sealGift(
         postId: postId,
         imagePixel: pixel,
-        idaction: item.idaction,
+        idaction: idaction,
         source: 'inventory',
+        successMessage:
+            'Presente selado; transferência solicitada ao ActionHash.',
       );
-      if (!mounted) return;
-      _showMessage('Presente selado e transferência pedida ao ActionHash.');
     } catch (error) {
-      _showMessage('Não foi possível presentear: $error');
+      _showMessage(
+        'O ActionHash aceitou a solicitação, mas o selo no Pigeon falhou: '
+        '$error. Confira o ActionHash e o feed antes de tentar novamente.',
+      );
+      return;
     }
   }
 
@@ -884,11 +900,11 @@ class _PigeonScreenState extends State<PigeonScreen>
     required String imagePixel,
     required String idaction,
     required String source,
+    String? successMessage,
   }) async {
     final api = _api;
     if (api == null) {
-      _showMessage('Sessão Pigeon encerrada.');
-      return;
+      throw StateError('Sessão Pigeon encerrada.');
     }
     await api.giftPost(
       postId: postId,
@@ -896,13 +912,20 @@ class _PigeonScreenState extends State<PigeonScreen>
       idaction: idaction,
       source: source,
     );
-    final posts = await api.getFeed();
     if (!mounted) return;
-    setState(() {
-      _posts
-        ..clear()
-        ..addAll(posts);
-    });
+    try {
+      final posts = await api.getFeed();
+      if (!mounted) return;
+      setState(() {
+        _posts
+          ..clear()
+          ..addAll(posts);
+      });
+    } catch (error) {
+      _showMessage('Presente registrado, mas o feed não atualizou: $error');
+      return;
+    }
+    if (successMessage != null) _showMessage(successMessage);
   }
 
   Future<void> _reportPost(PigeonFeedPost post, String reason) async {
