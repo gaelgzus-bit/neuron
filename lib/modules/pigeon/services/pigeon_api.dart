@@ -102,9 +102,11 @@ class PigeonApi {
               DateTime.now().difference(updatedAt).inSeconds < 60;
           return PigeonProfile(
             id: id,
-            idPub: _string(
-              row['id_pub'] ?? row['id_pub_friend'] ?? row['id_pub_author'],
-            ),
+            idPub: _firstNonEmpty([
+              row['id_pub'],
+              row['id_pub_friend'],
+              row['id_pub_author'],
+            ]),
             name: _string(row['name_friend']).isEmpty
                 ? id
                 : _string(row['name_friend']),
@@ -143,15 +145,15 @@ class PigeonApi {
     final name = _string(response['custom_name']);
     return PigeonProfile(
       id: contact.id,
-      idPub: _string(
-        profile['id_pub'] ??
-            profile['id_pub_author'] ??
-            data['id_pub'] ??
-            data['id_pub_author'] ??
-            response['id_pub'] ??
-            response['id_pub_author'] ??
-            contact.idPub,
-      ),
+      idPub: _firstNonEmpty([
+        profile['id_pub'],
+        profile['id_pub_author'],
+        data['id_pub'],
+        data['id_pub_author'],
+        response['id_pub'],
+        response['id_pub_author'],
+        contact.idPub,
+      ]),
       name: name.isEmpty ? contact.id : name,
       bio: _string(profile['prof_bio']),
       avatarUrl: _assetUrl(_string(profile['prof_photo'])) ?? contact.avatarUrl,
@@ -221,9 +223,12 @@ class PigeonApi {
             postId: _asInt(row['post_id']),
             author: PigeonProfile(
               id: authorId,
-              idPub: _string(
-                row['id_pub_author'] ?? row['id_pub'] ?? row['author_id_pub'],
-              ),
+              idPub: _firstNonEmpty([
+                row['id_pub_author'],
+                row['id_pub_autor'],
+                row['id_pub'],
+                row['author_id_pub'],
+              ]),
               name: _string(row['author_name']).isEmpty
                   ? authorId
                   : _string(row['author_name']),
@@ -623,6 +628,14 @@ class PigeonApi {
   }
 
   static String _string(dynamic value) => value?.toString().trim() ?? '';
+
+  String _firstNonEmpty(Iterable<dynamic> values) {
+    for (final value in values) {
+      final text = _string(value);
+      if (text.isNotEmpty) return text;
+    }
+    return '';
+  }
   static int _asInt(dynamic value) => int.tryParse(_string(value)) ?? 0;
   static Map<String, dynamic> _map(dynamic value) =>
       value is Map ? Map<String, dynamic>.from(value) : const {};

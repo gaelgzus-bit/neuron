@@ -118,6 +118,134 @@ if (!function_exists('pigeon_attach_gifts')) {
     }
 }
 
+if (!function_exists('pigeon_table_has_column')) {
+    function pigeon_table_has_column(PDO $pdo, string $table, string $column): bool
+    {
+        static $cache = [];
+        $key = $table . '.' . $column;
+        if (array_key_exists($key, $cache)) {
+            return $cache[$key];
+        }
+
+        try {
+            $stmt = $pdo->prepare(
+                "SELECT COUNT(*) FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = DATABASE()
+                   AND TABLE_NAME = :table_name
+                   AND COLUMN_NAME = :column_name"
+            );
+            $stmt->execute([
+                ':table_name' => $table,
+                ':column_name' => $column,
+            ]);
+            $exists = (int) $stmt->fetchColumn() > 0;
+            return $cache[$key] = $exists;
+        } catch (Throwable $e) {
+            error_log('[PigeonAuthor] column lookup: ' . $e->getMessage());
+            return $cache[$key] = false;
+        }
+    }
+}
+
+if (!function_exists('pigeon_attach_author_pub')) {
+    function pigeon_attach_author_pub(PDO $pdo, array $posts): array
+    {
+        if (empty($posts)) {
+            return $posts;
+        }
+
+        $authors = [];
+        foreach ($posts as $post) {
+            $author = trim((string) ($post['id_pru_author'] ?? ''));
+            if ($author !== '') {
+                $authors[$author] = true;
+            }
+        }
+        $authors = array_map('strval', array_keys($authors));
+        if (empty($authors)) {
+            return $posts;
+        }
+
+        $idPubByAuthor = [];
+        $sourceByAuthor = [];
+        $lookup = static function (
+            string $source,
+            string $sqlTemplate
+        ) use ($pdo, $authors, &$idPubByAuthor, &$sourceByAuthor): void {
+            $pending = array_values(array_filter(
+                $authors,
+                static fn(string $author): bool => !isset($idPubByAuthor[$author])
+            ));
+            foreach (array_chunk($pending, 200) as $chunk) {
+                $placeholders = implode(',', array_fill(0, count($chunk), '?'));
+                try {
+                    $stmt = $pdo->prepare(
+                        str_replace('{IN}', $placeholders, $sqlTemplate)
+                    );
+                    $stmt->execute($chunk);
+                    while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+                        $author = (string) ($row['k'] ?? '');
+                        $idPub = trim((string) ($row['v'] ?? ''));
+                        if ($author !== '' && $idPub !== '' &&
+                            !isset($idPubByAuthor[$author])) {
+                            $idPubByAuthor[$author] = $idPub;
+                            $sourceByAuthor[$author] = $source;
+                        }
+                    }
+                } catch (Throwable $e) {
+                    error_log('[PigeonAuthor] ' . $source . ': ' . $e->getMessage());
+                }
+            }
+        };
+
+        if (pigeon_table_has_column($pdo, 'pru_nnm', 'id_pub')) {
+            $lookup(
+                'pru_nnm',
+                "SELECT TRIM(id_pru) AS k, TRIM(id_pub) AS v
+                 FROM pru_nnm
+                 WHERE TRIM(id_pru) IN ({IN})
+                   AND id_pub IS NOT NULL AND TRIM(id_pub) <> ''"
+            );
+        }
+        if (pigeon_table_has_column($pdo, 'enx_nation', 'id_pru') &&
+            pigeon_table_has_column($pdo, 'enx_nation', 'id_pub')) {
+            $lookup(
+                'enx_nation',
+                "SELECT TRIM(id_pru) AS k, TRIM(id_pub) AS v
+                 FROM enx_nation
+                 WHERE TRIM(id_pru) IN ({IN})
+                   AND id_pub IS NOT NULL AND TRIM(id_pub) <> ''"
+            );
+        }
+        if (pigeon_table_has_column($pdo, 'enx_nation', 'id_pub')) {
+            $lookup(
+                'enx_nation_pub',
+                "SELECT TRIM(id_pub) AS k, TRIM(id_pub) AS v
+                 FROM enx_nation
+                 WHERE TRIM(id_pub) IN ({IN})"
+            );
+        }
+
+        foreach ($authors as $author) {
+            if (!isset($idPubByAuthor[$author]) && strlen($author) === 12) {
+                $idPubByAuthor[$author] = $author;
+                $sourceByAuthor[$author] = 'id_pru';
+            }
+        }
+
+        foreach ($posts as &$post) {
+            $author = trim((string) ($post['id_pru_author'] ?? ''));
+            $idPub = $idPubByAuthor[$author] ?? '';
+            $post['id_pub_author'] = $idPub;
+            $post['id_pub_autor'] = $idPub;
+            $post['id_pub_source'] = $sourceByAuthor[$author] ?? '';
+        }
+        unset($post);
+
+        return $posts;
+    }
+}
+
 switch ($action) {
 
     case 'get_feed':
@@ -136,6 +264,11 @@ switch ($action) {
             [':my_id_like' => $id_pru_str, ':my_id_tact' => $id_pru_str, ':my_id_filter' => $id_pru_str, ':my_id_sub' => $id_pru_str]
         );
         $posts = $posts ?: [];
+        try {
+            $posts = pigeon_attach_author_pub($pdo, $posts);
+        } catch (Throwable $e) {
+            error_log('[PigeonAuthor] get_feed: ' . $e->getMessage());
+        }
         try {
             pigeon_feed_gifts_ready($pdo);
             $posts = pigeon_attach_gifts($pdo, $posts);
