@@ -49,7 +49,6 @@ class _PigeonScreenState extends State<PigeonScreen>
   final List<PigeonConversation> _conversations = [];
   final List<PigeonProfile> _contacts = [];
   final List<PigeonFeedPost> _posts = [];
-  final GlobalKey _giftReturnPostKey = GlobalKey();
 
   PigeonApi? _api;
   EnxRouter? _router;
@@ -63,7 +62,6 @@ class _PigeonScreenState extends State<PigeonScreen>
   bool _isRefreshing = false;
   bool _hasLoadedData = false;
   bool _notificationSoundEnabled = true;
-  int? _giftReturnPostId;
 
   @override
   void initState() {
@@ -72,7 +70,6 @@ class _PigeonScreenState extends State<PigeonScreen>
       ..addListener(_handleTabChange);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _router = context.read<EnxRouter>()..addListener(_onGiftReturn);
-      _onGiftReturn();
       _initialize();
       _loadSoundPreference();
     });
@@ -174,7 +171,6 @@ class _PigeonScreenState extends State<PigeonScreen>
         _isLoading = false;
         _hasLoadedData = true;
       });
-      _onGiftReturn();
       if ((hasNewIncoming || hasNewPost) && _notificationSoundEnabled) {
         try {
           await PigeonNotificationSound.playPreview();
@@ -369,11 +365,7 @@ class _PigeonScreenState extends State<PigeonScreen>
     final api = _api;
     if (api == null) return;
     try {
-      final contactProfile = _contacts.firstWhere(
-        (contact) => contact.id == profile.id,
-        orElse: () => profile,
-      );
-      final remoteProfile = await api.getContactProfile(contactProfile);
+      final remoteProfile = await api.getContactProfile(profile);
       if (!mounted) return;
       final palette = EnxosTheme.paletteOf(context);
       await showModalBottomSheet<void>(
@@ -506,7 +498,6 @@ class _PigeonScreenState extends State<PigeonScreen>
     if (route == null || route.module != EnxModule.pigeon) return;
 
     if (route.action == 'gift-sheet') {
-      if (!_hasLoadedData) return;
       final postId = int.tryParse(route.params['gift_post'] ?? '');
       _router?.clearActive();
       if (postId == null) return;
@@ -518,13 +509,11 @@ class _PigeonScreenState extends State<PigeonScreen>
         }
       }
       if (post == null) return;
-      _resumeFeedAtPost(postId);
       unawaited(_openGiftChoice(post));
       return;
     }
 
     if (route.action != 'gift-seal') return;
-    if (!_hasLoadedData) return;
     final postId = int.tryParse(
       route.params['gift_post'] ?? route.returnRef ?? '',
     );
@@ -532,46 +521,15 @@ class _PigeonScreenState extends State<PigeonScreen>
     final idaction = (route.params['idaction'] ?? '').trim();
     final source = route.params['source'] == 'inventory' ? 'inventory' : 'buy';
     _router?.clearActive();
-    if (postId == null) return;
-    if (pixel.isEmpty) {
-      _showMessage(
-        'O retorno do pagamento não trouxe o imagepixel do presente.',
-      );
-      return;
-    }
-    _resumeFeedAtPost(postId);
+    if (postId == null || pixel.isEmpty) return;
     unawaited(
       _sealGift(
         postId: postId,
         imagePixel: pixel,
         idaction: idaction,
         source: source,
-      ).catchError((Object error) {
-        _showMessage('Não foi possível registrar o presente: $error');
-      }),
+      ),
     );
-  }
-
-  void _resumeFeedAtPost(int postId) {
-    _giftReturnPostId = postId;
-    if (_tabController.index != 2) {
-      _tabController.animateTo(2, duration: Duration.zero);
-    }
-    if (mounted) setState(() {});
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        final postContext = _giftReturnPostKey.currentContext;
-        if (postContext == null) return;
-        unawaited(
-          Scrollable.ensureVisible(
-            postContext,
-            alignment: 0.12,
-            duration: const Duration(milliseconds: 300),
-            curve: Curves.easeOut,
-          ),
-        );
-      });
-    });
   }
 
   Future<void> _giftPost(PigeonFeedPost post) async {
@@ -581,20 +539,18 @@ class _PigeonScreenState extends State<PigeonScreen>
       return;
     }
 
-    final unlocked = context
-        .read<ModuleState>()
-        .isUnlocked(EnxModule.actionHash);
+    final unlocked = context.read<ModuleState>().isUnlocked(EnxModule.actionHash);
     if (!unlocked) {
       await context.read<EnxRouter>().open(
         EnxRoute(
           module: EnxModule.actionHash,
+          action: 'unlock',
           params: {
             'return': 'pigeon',
             'return_ref': 'gift',
             'gift_post': '$postId',
             'after_unlock': 'gift-sheet',
           },
-          action: 'gift-unlock',
         ),
       );
       return;
@@ -637,19 +593,11 @@ class _PigeonScreenState extends State<PigeonScreen>
     );
     if (!mounted || item == null) return;
     final buyer = (context.read<AuthState>().publicId ?? '').trim();
-    final giftOwner = await _resolveGiftOwner(post.author);
-    if (!mounted) return;
     final seller = item.owner.trim();
     final value = item.salePrice.trim();
     final pixel = (item.imagePixel ?? '').trim();
     if (buyer.length != 12 || seller.length != 12 || value.isEmpty || pixel.isEmpty) {
       _showMessage('Compra incompleta. Confere id, preço e imagepixel.');
-      return;
-    }
-    if (giftOwner == null) {
-      _showMessage(
-        'Não foi possível obter o id_pub do autor para concluir a compra.',
-      );
       return;
     }
     await context.read<EnxRouter>().open(
@@ -667,8 +615,6 @@ class _PigeonScreenState extends State<PigeonScreen>
           'return': 'pigeon',
           'return_ref': '$postId',
           'gift_post': '$postId',
-          'gift_owner': giftOwner,
-          'author_pru': post.author.id.trim(),
           'image_pixel': pixel,
           'source': 'buy',
         },
@@ -680,17 +626,16 @@ class _PigeonScreenState extends State<PigeonScreen>
     final postId = post.postId;
     if (postId == null) return;
 
-    final giftOwner = await _resolveGiftOwner(post.author);
-    if (!mounted) return;
-    if (giftOwner == null) {
-      _showMessage(
-        'Não foi possível obter o id_pub do autor para transferir o obj.ah.',
-      );
-      return;
-    }
-    if (giftOwner == (context.read<AuthState>().publicId ?? '').trim()) {
-      _showMessage('O ActionHash não permite transferir um obj.ah para si.');
-      return;
+    final authorPru = post.author.id.trim();
+    final sessionPub = (context.read<AuthState>().publicId ?? '').trim();
+    final isMyPost =
+        _currentUser != null && authorPru == _currentUser!.id.trim();
+
+    String? transferOwner;
+    if (authorPru.length == 12) {
+      transferOwner = authorPru;
+    } else if (isMyPost && sessionPub.length == 12) {
+      transferOwner = sessionPub;
     }
 
     final items = await _loadObjAh(store: false);
@@ -698,40 +643,19 @@ class _PigeonScreenState extends State<PigeonScreen>
 
     final ready = items.where((item) {
       final pixel = (item.imagePixel ?? '').trim();
-      final executes = item.executes.trim().toLowerCase();
-      final isPending = executes.isNotEmpty && executes != 'none';
-      return pixel.isNotEmpty &&
-          item.idaction.trim().isNotEmpty &&
-          item.transferable &&
-          !item.used &&
-          !isPending;
+      return pixel.isNotEmpty && item.transferable && item.executes == 'none';
     }).toList(growable: false);
 
     final item = await _pickObjAh(
       ready,
       title: 'Do inventário',
-      empty: 'Nenhum obj.ah livre, transferível, com idaction e imagepixel.',
+      empty: 'Nenhum obj.ah livre, transferível e com imagepixel.',
     );
     if (!mounted || item == null) return;
 
     final pixel = (item.imagePixel ?? '').trim();
-    final idaction = item.idaction.trim();
-    if (pixel.isEmpty || idaction.isEmpty) {
-      _showMessage('Este obj.ah não tem idaction ou imagepixel válido.');
-      return;
-    }
-
-    try {
-      await _actionHashRepository().setExecutes(
-        idaction: idaction,
-        executes: 'transation',
-        newOwner: giftOwner,
-      );
-    } catch (error) {
-      _showMessage(
-        'Não foi possível confirmar a solicitação de transferência: $error. '
-        'Confira o ActionHash antes de tentar novamente.',
-      );
+    if (pixel.isEmpty) {
+      _showMessage('Este obj.ah não tem imagepixel.');
       return;
     }
 
@@ -739,42 +663,30 @@ class _PigeonScreenState extends State<PigeonScreen>
       await _sealGift(
         postId: postId,
         imagePixel: pixel,
-        idaction: idaction,
+        idaction: item.idaction,
         source: 'inventory',
-        successMessage:
-            'Presente selado; transferência solicitada ao ActionHash.',
       );
-    } catch (error) {
-      _showMessage(
-        'O ActionHash aceitou a solicitação, mas o selo no Pigeon falhou: '
-        '$error. Confira o ActionHash e o feed antes de tentar novamente.',
-      );
-      return;
-    }
-  }
 
-  Future<String?> _resolveGiftOwner(PigeonProfile author) async {
-    final knownId = (author.idPub ?? '').trim();
-    if (knownId.length == 12) return knownId;
-    final isOwnProfile = _currentUser?.id.trim() == author.id.trim();
-    final sessionPub = (context.read<AuthState>().publicId ?? '').trim();
-    if (isOwnProfile && sessionPub.length == 12) return sessionPub;
-    for (final contact in _contacts) {
-      if (contact.id == author.id) {
-        final contactId = (contact.idPub ?? '').trim();
-        if (contactId.length == 12) return contactId;
-        break;
+      if (transferOwner != null) {
+        await _actionHashRepository().setExecutes(
+          idaction: item.idaction,
+          executes: 'transation',
+          newOwner: transferOwner,
+          asGift: true,
+          giftPost: postId,
+          giftSource: 'inventory',
+        );
+        if (!mounted) return;
+        _showMessage('Presente selado e transferência pedida ao ActionHash.');
+      } else {
+        if (!mounted) return;
+        _showMessage(
+          'Presente selado no post. Transferência ActionHash pulada: '
+          'autor só tem id_pru (${authorPru.length} dígitos), falta id_pub.',
+        );
       }
-    }
-    final api = _api;
-    if (api == null) return null;
-    try {
-      final profile = await api.getContactProfile(author);
-      final resolvedId = (profile.idPub ?? '').trim();
-      return resolvedId.length == 12 ? resolvedId : null;
     } catch (error) {
-      _showMessage('Não foi possível carregar o id_pub do autor: $error');
-      return null;
+      _showMessage('Não foi possível presentear: $error');
     }
   }
 
@@ -839,7 +751,7 @@ class _PigeonScreenState extends State<PigeonScreen>
                     crossAxisCount: 3,
                     mainAxisSpacing: 10,
                     crossAxisSpacing: 10,
-                    childAspectRatio: 0.78,
+                    childAspectRatio: 0.72,
                   ),
                   itemCount: items.length,
                   itemBuilder: (_, index) {
@@ -900,11 +812,11 @@ class _PigeonScreenState extends State<PigeonScreen>
     required String imagePixel,
     required String idaction,
     required String source,
-    String? successMessage,
   }) async {
     final api = _api;
     if (api == null) {
-      throw StateError('Sessão Pigeon encerrada.');
+      _showMessage('Sessão Pigeon encerrada.');
+      return;
     }
     await api.giftPost(
       postId: postId,
@@ -912,20 +824,13 @@ class _PigeonScreenState extends State<PigeonScreen>
       idaction: idaction,
       source: source,
     );
+    final posts = await api.getFeed();
     if (!mounted) return;
-    try {
-      final posts = await api.getFeed();
-      if (!mounted) return;
-      setState(() {
-        _posts
-          ..clear()
-          ..addAll(posts);
-      });
-    } catch (error) {
-      _showMessage('Presente registrado, mas o feed não atualizou: $error');
-      return;
-    }
-    if (successMessage != null) _showMessage(successMessage);
+    setState(() {
+      _posts
+        ..clear()
+        ..addAll(posts);
+    });
   }
 
   Future<void> _reportPost(PigeonFeedPost post, String reason) async {
@@ -962,7 +867,6 @@ class _PigeonScreenState extends State<PigeonScreen>
   PigeonProfile _copyProfile(PigeonProfile profile, {String? name}) =>
       PigeonProfile(
         id: profile.id,
-        idPub: profile.idPub,
         name: name ?? profile.name,
         bio: profile.bio,
         isOnline: profile.isOnline,
@@ -1109,8 +1013,6 @@ class _PigeonScreenState extends State<PigeonScreen>
                             onDeletePost: _deletePost,
                             onReportPost: _reportPost,
                             onGiftPost: _giftPost,
-                            scrollToPostId: _giftReturnPostId,
-                            scrollToPostKey: _giftReturnPostKey,
                           ),
                           // PttTab globalizado e mantido ativo no contexto principal
                           PttTab(
@@ -1265,3 +1167,4 @@ class _GiftChoice extends StatelessWidget {
     );
   }
 }
+\n
