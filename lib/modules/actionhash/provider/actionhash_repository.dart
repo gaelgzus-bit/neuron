@@ -9,6 +9,9 @@ abstract class ActionHashRepository {
     required String idaction,
     required String executes,
     String? newOwner,
+    bool asGift = false,
+    int? giftPost,
+    String? giftSource,
   });
 }
 
@@ -73,18 +76,17 @@ class CacheActionHashRepository implements ActionHashRepository {
     required String idaction,
     required String executes,
     String? newOwner,
+    bool asGift = false,
+    int? giftPost,
+    String? giftSource,
   }) async {
-    final cleanIdaction = idaction.trim();
-    if (cleanIdaction.isEmpty) {
-      throw StateError('idaction ausente para atualizar o obj.ah.');
-    }
     if (!const {'use', 'transation', 'burn'}.contains(executes)) {
       throw StateError('Ação inválida para o obj.ah.');
     }
 
     final body = <String, String>{
       'action': 'set_executes',
-      'idaction': cleanIdaction,
+      'idaction': idaction,
       'executes': executes,
     };
     if (executes == 'transation') {
@@ -93,6 +95,13 @@ class CacheActionHashRepository implements ActionHashRepository {
         throw StateError('O novo owner deve ter 12 caracteres.');
       }
       body['new_owner'] = owner;
+      if (asGift) {
+        body['gift'] = 'true';
+        final post = giftPost ?? 0;
+        if (post > 0) body['gift_post'] = '$post';
+        final source = (giftSource ?? 'inventory').trim().toLowerCase();
+        body['gift_source'] = source == 'buy' ? 'buy' : 'inventory';
+      }
     }
 
     final response = await http
