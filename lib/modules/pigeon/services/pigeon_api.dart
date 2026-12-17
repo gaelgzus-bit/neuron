@@ -102,6 +102,9 @@ class PigeonApi {
               DateTime.now().difference(updatedAt).inSeconds < 60;
           return PigeonProfile(
             id: id,
+            idPub: _string(
+              row['id_pub'] ?? row['id_pub_friend'] ?? row['id_pub_author'],
+            ),
             name: _string(row['name_friend']).isEmpty
                 ? id
                 : _string(row['name_friend']),
@@ -136,9 +139,19 @@ class PigeonApi {
       query: {'id_friend': contact.id},
     );
     final profile = _map(response['profile']);
+    final data = _map(response['data']);
     final name = _string(response['custom_name']);
     return PigeonProfile(
       id: contact.id,
+      idPub: _string(
+        profile['id_pub'] ??
+            profile['id_pub_author'] ??
+            data['id_pub'] ??
+            data['id_pub_author'] ??
+            response['id_pub'] ??
+            response['id_pub_author'] ??
+            contact.idPub,
+      ),
       name: name.isEmpty ? contact.id : name,
       bio: _string(profile['prof_bio']),
       avatarUrl: _assetUrl(_string(profile['prof_photo'])) ?? contact.avatarUrl,
@@ -208,7 +221,9 @@ class PigeonApi {
             postId: _asInt(row['post_id']),
             author: PigeonProfile(
               id: authorId,
-              idPub: _string(row['id_pub_author']),
+              idPub: _string(
+                row['id_pub_author'] ?? row['id_pub'] ?? row['author_id_pub'],
+              ),
               name: _string(row['author_name']).isEmpty
                   ? authorId
                   : _string(row['author_name']),
@@ -483,9 +498,14 @@ class PigeonApi {
           if (gift != null) gifts.add(gift);
         }
       } else {
-        for (final part in text.split(',')) {
-          final gift = _giftFrom(part);
+        if (text.contains('|')) {
+          final gift = _giftFrom(text);
           if (gift != null) gifts.add(gift);
+        } else {
+          for (final part in text.split(',')) {
+            final gift = _giftFrom(part);
+            if (gift != null) gifts.add(gift);
+          }
         }
       }
     }
@@ -528,6 +548,7 @@ class PigeonApi {
     return PigeonProfile(
       id: id,
       name: name,
+      idPub: _string(row['id_pub'] ?? row['id_pub_friend']),
       avatarUrl: _assetUrl(_string(row['prof_photo'])),
       verification: _verification(row['prof_verified']),
     );
