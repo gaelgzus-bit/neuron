@@ -93,7 +93,9 @@ class ObjAhItem {
       owner: '${r['owner'] ?? ''}',
       createdAt: parseTs(r['created_at']),
       updatedAt: r['updated_at'] != null ? parseTs(r['updated_at']) : null,
-      imagePixel: r['image_pixel']?.toString(),
+      imagePixel:
+          (r['image_pixel'] ?? r['imagepixel'] ?? r['imagePixel'] ?? r['pixel'])
+              ?.toString(),
       planted: r['planted']?.toString(),
       contentJson: r['content_json']?.toString(),
       limited: asBool(r['limited']),

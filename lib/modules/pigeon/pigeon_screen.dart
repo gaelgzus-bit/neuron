@@ -635,11 +635,19 @@ class _PigeonScreenState extends State<PigeonScreen>
     );
     if (!mounted || item == null) return;
     final buyer = (context.read<AuthState>().publicId ?? '').trim();
+    final giftOwner = await _resolveGiftOwner(post.author);
+    if (!mounted) return;
     final seller = item.owner.trim();
     final value = item.salePrice.trim();
     final pixel = (item.imagePixel ?? '').trim();
     if (buyer.length != 12 || seller.length != 12 || value.isEmpty || pixel.isEmpty) {
       _showMessage('Compra incompleta. Confere id, preço e imagepixel.');
+      return;
+    }
+    if (giftOwner == null) {
+      _showMessage(
+        'Não foi possível obter o id_pub do autor para concluir a compra.',
+      );
       return;
     }
     await context.read<EnxRouter>().open(
@@ -657,6 +665,8 @@ class _PigeonScreenState extends State<PigeonScreen>
           'return': 'pigeon',
           'return_ref': '$postId',
           'gift_post': '$postId',
+          'gift_owner': giftOwner,
+          'author_pru': post.author.id.trim(),
           'image_pixel': pixel,
           'source': 'buy',
         },
@@ -668,16 +678,13 @@ class _PigeonScreenState extends State<PigeonScreen>
     final postId = post.postId;
     if (postId == null) return;
 
-    final authorPru = post.author.id.trim();
-    final sessionPub = (context.read<AuthState>().publicId ?? '').trim();
-    final isMyPost =
-        _currentUser != null && authorPru == _currentUser!.id.trim();
-
-    String? transferOwner;
-    if (authorPru.length == 12) {
-      transferOwner = authorPru;
-    } else if (isMyPost && sessionPub.length == 12) {
-      transferOwner = sessionPub;
+    final giftOwner = await _resolveGiftOwner(post.author);
+    if (!mounted) return;
+    if (giftOwner == null) {
+      _showMessage(
+        'Não foi possível obter o id_pub do autor para transferir o obj.ah.',
+      );
+      return;
     }
 
     final items = await _loadObjAh(store: false);
@@ -702,30 +709,47 @@ class _PigeonScreenState extends State<PigeonScreen>
     }
 
     try {
+      // ActionHash must finish the transfer before Pigeon publishes the gift.
+      await _actionHashRepository().setExecutes(
+        idaction: item.idaction,
+        executes: 'transation',
+        newOwner: giftOwner,
+      );
       await _sealGift(
         postId: postId,
         imagePixel: pixel,
         idaction: item.idaction,
         source: 'inventory',
       );
-
-      if (transferOwner != null) {
-        await _actionHashRepository().setExecutes(
-          idaction: item.idaction,
-          executes: 'transation',
-          newOwner: transferOwner,
-        );
-        if (!mounted) return;
-        _showMessage('Presente selado e transferência pedida ao ActionHash.');
-      } else {
-        if (!mounted) return;
-        _showMessage(
-          'Presente selado no post. Transferência ActionHash pulada: '
-          'autor só tem id_pru (${authorPru.length} dígitos), falta id_pub.',
-        );
-      }
+      if (!mounted) return;
+      _showMessage('Presente selado e transferência pedida ao ActionHash.');
     } catch (error) {
       _showMessage('Não foi possível presentear: $error');
+    }
+  }
+
+  Future<String?> _resolveGiftOwner(PigeonProfile author) async {
+    final knownId = (author.idPub ?? '').trim();
+    if (knownId.length == 12) return knownId;
+    final isOwnProfile = _currentUser?.id.trim() == author.id.trim();
+    final sessionPub = (context.read<AuthState>().publicId ?? '').trim();
+    if (isOwnProfile && sessionPub.length == 12) return sessionPub;
+    for (final contact in _contacts) {
+      if (contact.id == author.id) {
+        final contactId = (contact.idPub ?? '').trim();
+        if (contactId.length == 12) return contactId;
+        break;
+      }
+    }
+    final api = _api;
+    if (api == null) return null;
+    try {
+      final profile = await api.getContactProfile(author);
+      final resolvedId = (profile.idPub ?? '').trim();
+      return resolvedId.length == 12 ? resolvedId : null;
+    } catch (error) {
+      _showMessage('Não foi possível carregar o id_pub do autor: $error');
+      return null;
     }
   }
 
@@ -906,6 +930,7 @@ class _PigeonScreenState extends State<PigeonScreen>
   PigeonProfile _copyProfile(PigeonProfile profile, {String? name}) =>
       PigeonProfile(
         id: profile.id,
+        idPub: profile.idPub,
         name: name ?? profile.name,
         bio: profile.bio,
         isOnline: profile.isOnline,

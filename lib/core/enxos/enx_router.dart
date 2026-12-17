@@ -85,7 +85,7 @@ class EnxRouter extends ChangeNotifier {
 
   void _activate(EnxRoute route) {
     _active = route;
-    notifyListeners();
     _openModule(route.module);
+    notifyListeners();
   }
 }

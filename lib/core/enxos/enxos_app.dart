@@ -31,6 +31,7 @@ class EnxosApp extends StatefulWidget {
 
 class _EnxosAppState extends State<EnxosApp> {
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+  final _moduleNavigatorObserver = _EnxModuleNavigatorObserver();
   EnxRouter? _router;
 
   EnxRouter get _activeRouter => _router!;
@@ -88,10 +89,16 @@ class _EnxosAppState extends State<EnxosApp> {
     final navigator = _navigatorKey.currentState;
     if (navigator == null) return;
 
-    navigator.popUntil((route) => route.isFirst);
+    final existingRoute = _moduleNavigatorObserver.routeFor(module);
+    if (existingRoute != null) {
+      navigator.popUntil((route) => identical(route, existingRoute));
+      return;
+    }
+
     unawaited(
       navigator.push<void>(
         MaterialPageRoute<void>(
+          settings: RouteSettings(name: _moduleRouteName(module)),
           builder: (_) => switch (module) {
             EnxModule.inasx => ChangeNotifierProvider<InasxState>(
               create: (context) => InasxState(
@@ -133,6 +140,7 @@ class _EnxosAppState extends State<EnxosApp> {
       value: _activeRouter,
       child: MaterialApp(
         navigatorKey: _navigatorKey,
+        navigatorObservers: [_moduleNavigatorObserver],
         title: 'enxOS',
         color: EnxosPalette.light.page,
         debugShowCheckedModeBanner: false,
@@ -147,5 +155,56 @@ class _EnxosAppState extends State<EnxosApp> {
         ),
       ),
     );
+  }
+
+  String _moduleRouteName(EnxModule module) => 'enxos-module:${module.name}';
+}
+
+class _EnxModuleNavigatorObserver extends NavigatorObserver {
+  final Map<EnxModule, Route<dynamic>> _routes = {};
+
+  Route<dynamic>? routeFor(EnxModule module) => _routes[module];
+
+  EnxModule? _moduleFor(Route<dynamic>? route) {
+    final name = route?.settings.name;
+    if (name == null) return null;
+    for (final module in EnxModule.values) {
+      if (name == 'enxos-module:${module.name}') return module;
+    }
+    return null;
+  }
+
+  void _forget(Route<dynamic>? route) {
+    final module = _moduleFor(route);
+    if (module != null && identical(_routes[module], route)) {
+      _routes.remove(module);
+    }
+  }
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    super.didPush(route, previousRoute);
+    final module = _moduleFor(route);
+    if (module != null) _routes[module] = route;
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _forget(route);
+    super.didPop(route, previousRoute);
+  }
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _forget(route);
+    super.didRemove(route, previousRoute);
+  }
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    _forget(oldRoute);
+    final module = _moduleFor(newRoute);
+    if (module != null) _routes[module] = newRoute!;
+    super.didReplace(newRoute: newRoute, oldRoute: oldRoute);
   }
 }
