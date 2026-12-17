@@ -49,6 +49,7 @@ class _PigeonScreenState extends State<PigeonScreen>
   final List<PigeonConversation> _conversations = [];
   final List<PigeonProfile> _contacts = [];
   final List<PigeonFeedPost> _posts = [];
+  final GlobalKey _giftReturnPostKey = GlobalKey();
 
   PigeonApi? _api;
   EnxRouter? _router;
@@ -62,6 +63,7 @@ class _PigeonScreenState extends State<PigeonScreen>
   bool _isRefreshing = false;
   bool _hasLoadedData = false;
   bool _notificationSoundEnabled = true;
+  int? _giftReturnPostId;
 
   @override
   void initState() {
@@ -367,7 +369,11 @@ class _PigeonScreenState extends State<PigeonScreen>
     final api = _api;
     if (api == null) return;
     try {
-      final remoteProfile = await api.getContactProfile(profile);
+      final contactProfile = _contacts.firstWhere(
+        (contact) => contact.id == profile.id,
+        orElse: () => profile,
+      );
+      final remoteProfile = await api.getContactProfile(contactProfile);
       if (!mounted) return;
       final palette = EnxosTheme.paletteOf(context);
       await showModalBottomSheet<void>(
@@ -512,11 +518,13 @@ class _PigeonScreenState extends State<PigeonScreen>
         }
       }
       if (post == null) return;
+      _resumeFeedAtPost(postId);
       unawaited(_openGiftChoice(post));
       return;
     }
 
     if (route.action != 'gift-seal') return;
+    if (!_hasLoadedData) return;
     final postId = int.tryParse(
       route.params['gift_post'] ?? route.returnRef ?? '',
     );
@@ -524,7 +532,14 @@ class _PigeonScreenState extends State<PigeonScreen>
     final idaction = (route.params['idaction'] ?? '').trim();
     final source = route.params['source'] == 'inventory' ? 'inventory' : 'buy';
     _router?.clearActive();
-    if (postId == null || pixel.isEmpty) return;
+    if (postId == null) return;
+    if (pixel.isEmpty) {
+      _showMessage(
+        'O retorno do pagamento não trouxe o imagepixel do presente.',
+      );
+      return;
+    }
+    _resumeFeedAtPost(postId);
     unawaited(
       _sealGift(
         postId: postId,
@@ -533,6 +548,28 @@ class _PigeonScreenState extends State<PigeonScreen>
         source: source,
       ),
     );
+  }
+
+  void _resumeFeedAtPost(int postId) {
+    _giftReturnPostId = postId;
+    if (_tabController.index != 2) {
+      _tabController.animateTo(2, duration: Duration.zero);
+    }
+    if (mounted) setState(() {});
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final postContext = _giftReturnPostKey.currentContext;
+        if (postContext == null) return;
+        unawaited(
+          Scrollable.ensureVisible(
+            postContext,
+            alignment: 0.12,
+            duration: const Duration(milliseconds: 300),
+            curve: Curves.easeOut,
+          ),
+        );
+      });
+    });
   }
 
   Future<void> _giftPost(PigeonFeedPost post) async {
@@ -1015,6 +1052,8 @@ class _PigeonScreenState extends State<PigeonScreen>
                             onDeletePost: _deletePost,
                             onReportPost: _reportPost,
                             onGiftPost: _giftPost,
+                            scrollToPostId: _giftReturnPostId,
+                            scrollToPostKey: _giftReturnPostKey,
                           ),
                           // PttTab globalizado e mantido ativo no contexto principal
                           PttTab(
