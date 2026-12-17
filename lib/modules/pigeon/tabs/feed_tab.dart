@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/enxos/enxos_theme.dart';
-import '../../../modules/actionhash/media/pixel_image.dart';
 import '../models/pigeon_models.dart';
 import '../widgets/pigeon_avatar.dart';
 import '../widgets/verified_badge.dart';
@@ -645,8 +644,7 @@ class _GiftSlideshowState extends State<_GiftSlideshow> {
   Widget build(BuildContext context) {
     if (widget.gifts.isEmpty) return const SizedBox.shrink();
     final safe = _index % widget.gifts.length;
-    final code = widget.gifts[safe].imagePixel.trim();
-
+    final code = widget.gifts[safe].imagePixel;
     return SizedBox(
       width: 48,
       height: 48,
@@ -660,19 +658,78 @@ class _GiftSlideshowState extends State<_GiftSlideshow> {
           borderRadius: BorderRadius.circular(5),
           child: AnimatedSwitcher(
             duration: const Duration(milliseconds: 280),
-            child: KeyedSubtree(
+            child: _ImagePixelView(
               key: ValueKey('$safe:$code'),
-              child: code.isEmpty
-                  ? Icon(
-                      Icons.card_giftcard_rounded,
-                      size: 20,
-                      color: widget.palette.textMuted,
-                    )
-                  : PixelImage(imagePixel: code),
+              code: code,
+              fallback: widget.palette.textMuted,
             ),
           ),
         ),
       ),
     );
   }
+}
+
+/// 32×32 a partir de 1024 cores `#RRGGBB` ou `RRGGBB` em sequência.
+class _ImagePixelView extends StatelessWidget {
+  const _ImagePixelView({
+    required this.code,
+    required this.fallback,
+    super.key,
+  });
+
+  final String code;
+  final Color fallback;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = _decodeImagePixel(code);
+    if (colors == null) {
+      return ColoredBox(
+        color: fallback.withValues(alpha: 0.15),
+        child: Icon(Icons.grid_on, size: 16, color: fallback),
+      );
+    }
+    return CustomPaint(
+      painter: _PixelPainter(colors),
+      child: const SizedBox.expand(),
+    );
+  }
+}
+
+class _PixelPainter extends CustomPainter {
+  _PixelPainter(this.colors);
+
+  final List<Color> colors;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const n = 32;
+    final pw = size.width / n;
+    final ph = size.height / n;
+    final paint = Paint();
+    for (var i = 0; i < colors.length && i < n * n; i++) {
+      paint.color = colors[i];
+      canvas.drawRect(
+        Rect.fromLTWH((i % n) * pw, (i ~/ n) * ph, pw + 0.5, ph + 0.5),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _PixelPainter oldDelegate) =>
+      oldDelegate.colors != colors;
+}
+
+List<Color>? _decodeImagePixel(String raw) {
+  final cleaned = raw.replaceAll(RegExp(r'[^0-9a-fA-F]'), '');
+  if (cleaned.length != 32 * 32 * 6) return null;
+  final colors = <Color>[];
+  for (var i = 0; i < cleaned.length; i += 6) {
+    final value = int.tryParse(cleaned.substring(i, i + 6), radix: 16);
+    if (value == null) return null;
+    colors.add(Color(0xFF000000 | value));
+  }
+  return colors;
 }
