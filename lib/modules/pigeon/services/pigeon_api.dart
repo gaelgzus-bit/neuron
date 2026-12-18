@@ -102,7 +102,7 @@ class PigeonApi {
               DateTime.now().difference(updatedAt).inSeconds < 60;
           return PigeonProfile(
             id: id,
-            idPub: _firstNonEmpty([
+            idPub: _firstValidPublicId([
               row['id_pub'],
               row['id_pub_friend'],
               row['id_pub_author'],
@@ -145,7 +145,7 @@ class PigeonApi {
     final name = _string(response['custom_name']);
     return PigeonProfile(
       id: contact.id,
-      idPub: _firstNonEmpty([
+      idPub: _firstValidPublicId([
         profile['id_pub'],
         profile['id_pub_author'],
         data['id_pub'],
@@ -219,16 +219,18 @@ class PigeonApi {
     return _rows(response)
         .map((row) {
           final authorId = _string(row['id_pru_author']);
+          final authorPubId = _firstValidPublicId([
+            row['id_pub_author'],
+            row['id_pub_autor'],
+            row['id_pub'],
+            row['author_id_pub'],
+          ]);
           return PigeonFeedPost(
-            postId: _asInt(row['post_id']),
+            postId: _positiveInt(row['post_id']),
+            authorPubId: authorPubId.isEmpty ? null : authorPubId,
             author: PigeonProfile(
               id: authorId,
-              idPub: _firstNonEmpty([
-                row['id_pub_author'],
-                row['id_pub_autor'],
-                row['id_pub'],
-                row['author_id_pub'],
-              ]),
+              idPub: authorPubId.isEmpty ? null : authorPubId,
               name: _string(row['author_name']).isEmpty
                   ? authorId
                   : _string(row['author_name']),
@@ -629,14 +631,21 @@ class PigeonApi {
 
   static String _string(dynamic value) => value?.toString().trim() ?? '';
 
-  String _firstNonEmpty(Iterable<dynamic> values) {
+  String _firstValidPublicId(Iterable<dynamic> values) {
     for (final value in values) {
       final text = _string(value);
-      if (text.isNotEmpty) return text;
+      if (RegExp(r'^\d{12}$').hasMatch(text)) return text;
     }
     return '';
   }
+
   static int _asInt(dynamic value) => int.tryParse(_string(value)) ?? 0;
+
+  static int? _positiveInt(dynamic value) {
+    final parsed = int.tryParse(_string(value));
+    return parsed != null && parsed > 0 ? parsed : null;
+  }
+
   static Map<String, dynamic> _map(dynamic value) =>
       value is Map ? Map<String, dynamic>.from(value) : const {};
 }

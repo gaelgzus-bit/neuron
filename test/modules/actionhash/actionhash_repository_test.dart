@@ -14,4 +14,18 @@ void main() {
       throwsA(isA<StateError>()),
     );
   });
+
+  test('requires a valid post id for gift transfers', () async {
+    final repository = CacheActionHashRepository(cookie: () => 'session');
+
+    await expectLater(
+      repository.setExecutes(
+        idaction: 'action-1',
+        executes: 'transation',
+        newOwner: '123456789012',
+        asGift: true,
+      ),
+      throwsA(isA<StateError>()),
+    );
+  });
 }

@@ -566,6 +566,10 @@ class _InasxPayRoutePanelState extends State<_InasxPayRoutePanel> {
     final buyer = (params['buyer'] ?? '').trim();
     final deliverTo = (params['gift_owner'] ?? '').trim();
     final giftPost = (params['gift_post'] ?? '').trim();
+    final isGift =
+        (params['after_pay'] ?? '').trim() == 'gift-seal' ||
+        deliverTo.isNotEmpty ||
+        giftPost.isNotEmpty;
     final kind = (params['kind'] ?? '').trim().isEmpty
         ? 'objah'
         : params['kind']!.trim();
@@ -581,9 +585,15 @@ class _InasxPayRoutePanelState extends State<_InasxPayRoutePanel> {
       setState(() => _statusMsg = 'idaction ou valor ausente.');
       return;
     }
-    if (giftPost.isNotEmpty &&
-        (deliverTo.length != 12 || int.tryParse(giftPost) == null)) {
-      setState(() => _statusMsg = 'id_pub do presenteado ou id_post inválido.');
+    final parsedGiftPost = int.tryParse(giftPost);
+    if (isGift && !RegExp(r'^\d{12}$').hasMatch(deliverTo)) {
+      setState(
+        () => _statusMsg = 'id_pub do presenteado deve ter 12 dígitos.',
+      );
+      return;
+    }
+    if (isGift && (parsedGiftPost == null || parsedGiftPost <= 0)) {
+      setState(() => _statusMsg = 'id_post do presente deve ser positivo.');
       return;
     }
 

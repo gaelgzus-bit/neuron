@@ -500,7 +500,7 @@ class _PigeonScreenState extends State<PigeonScreen>
     if (route.action == 'gift-sheet') {
       final postId = int.tryParse(route.params['gift_post'] ?? '');
       _router?.clearActive();
-      if (postId == null) return;
+      if (postId == null || postId <= 0) return;
       PigeonFeedPost? post;
       for (final item in _posts) {
         if (item.postId == postId) {
@@ -521,20 +521,31 @@ class _PigeonScreenState extends State<PigeonScreen>
     final idaction = (route.params['idaction'] ?? '').trim();
     final source = route.params['source'] == 'inventory' ? 'inventory' : 'buy';
     _router?.clearActive();
-    if (postId == null || pixel.isEmpty) return;
+    if (postId == null || postId <= 0) {
+      _showMessage('O retorno do presente não trouxe um id_post válido.');
+      return;
+    }
+    if (pixel.isEmpty) {
+      _showMessage(
+        'O retorno do pagamento não trouxe o imagepixel do presente.',
+      );
+      return;
+    }
     unawaited(
       _sealGift(
         postId: postId,
         imagePixel: pixel,
         idaction: idaction,
         source: source,
-      ),
+      ).catchError((Object error) {
+        _showMessage('Não foi possível registrar o presente: $error');
+      }),
     );
   }
 
   Future<void> _giftPost(PigeonFeedPost post) async {
     final postId = post.postId;
-    if (postId == null) {
+    if (postId == null || postId <= 0) {
       _showMessage('A publicação não está disponível.');
       return;
     }
@@ -560,7 +571,8 @@ class _PigeonScreenState extends State<PigeonScreen>
   }
 
   Future<void> _openGiftChoice(PigeonFeedPost post) async {
-    if (!mounted || post.postId == null) return;
+    final postId = post.postId;
+    if (!mounted || postId == null || postId <= 0) return;
     final palette = EnxosTheme.paletteOf(context);
     final choice = await showModalBottomSheet<String>(
       context: context,
@@ -583,7 +595,7 @@ class _PigeonScreenState extends State<PigeonScreen>
 
   Future<void> _giftFromStore(PigeonFeedPost post) async {
     final postId = post.postId;
-    if (postId == null) return;
+    if (postId == null || postId <= 0) return;
     final items = await _loadObjAh(store: true);
     if (!mounted || items == null) return;
     final item = await _pickObjAh(
@@ -593,11 +605,22 @@ class _PigeonScreenState extends State<PigeonScreen>
     );
     if (!mounted || item == null) return;
     final buyer = (context.read<AuthState>().publicId ?? '').trim();
+    final giftOwner = await _resolveGiftOwner(post);
+    if (!mounted) return;
     final seller = item.owner.trim();
     final value = item.salePrice.trim();
     final pixel = (item.imagePixel ?? '').trim();
-    if (buyer.length != 12 || seller.length != 12 || value.isEmpty || pixel.isEmpty) {
+    if (!_isPublicId(buyer) ||
+        !_isPublicId(seller) ||
+        value.isEmpty ||
+        pixel.isEmpty) {
       _showMessage('Compra incompleta. Confere id, preço e imagepixel.');
+      return;
+    }
+    if (giftOwner == null) {
+      _showMessage(
+        'Não foi possível obter o id_pub do autor para concluir a compra.',
+      );
       return;
     }
     await context.read<EnxRouter>().open(
@@ -615,6 +638,8 @@ class _PigeonScreenState extends State<PigeonScreen>
           'return': 'pigeon',
           'return_ref': '$postId',
           'gift_post': '$postId',
+          'gift_owner': giftOwner,
+          'author_pru': post.author.id.trim(),
           'image_pixel': pixel,
           'source': 'buy',
         },
@@ -624,18 +649,19 @@ class _PigeonScreenState extends State<PigeonScreen>
 
   Future<void> _giftFromInventory(PigeonFeedPost post) async {
     final postId = post.postId;
-    if (postId == null) return;
+    if (postId == null || postId <= 0) return;
 
-    final authorPru = post.author.id.trim();
-    final sessionPub = (context.read<AuthState>().publicId ?? '').trim();
-    final isMyPost =
-        _currentUser != null && authorPru == _currentUser!.id.trim();
-
-    String? transferOwner;
-    if (authorPru.length == 12) {
-      transferOwner = authorPru;
-    } else if (isMyPost && sessionPub.length == 12) {
-      transferOwner = sessionPub;
+    final giftOwner = await _resolveGiftOwner(post);
+    if (!mounted) return;
+    if (giftOwner == null) {
+      _showMessage(
+        'Não foi possível obter o id_pub do autor para transferir o obj.ah.',
+      );
+      return;
+    }
+    if (giftOwner == (context.read<AuthState>().publicId ?? '').trim()) {
+      _showMessage('O ActionHash não permite transferir um obj.ah para si.');
+      return;
     }
 
     final items = await _loadObjAh(store: false);
@@ -643,13 +669,18 @@ class _PigeonScreenState extends State<PigeonScreen>
 
     final ready = items.where((item) {
       final pixel = (item.imagePixel ?? '').trim();
-      return pixel.isNotEmpty && item.transferable && item.executes == 'none';
+      final executes = item.executes.trim().toLowerCase();
+      return pixel.isNotEmpty &&
+          item.idaction.trim().isNotEmpty &&
+          item.transferable &&
+          !item.used &&
+          (executes.isEmpty || executes == 'none');
     }).toList(growable: false);
 
     final item = await _pickObjAh(
       ready,
       title: 'Do inventário',
-      empty: 'Nenhum obj.ah livre, transferível e com imagepixel.',
+      empty: 'Nenhum obj.ah livre, transferível, com idaction e imagepixel.',
     );
     if (!mounted || item == null) return;
 
@@ -658,37 +689,74 @@ class _PigeonScreenState extends State<PigeonScreen>
       _showMessage('Este obj.ah não tem imagepixel.');
       return;
     }
+    final idaction = item.idaction.trim();
+    if (idaction.isEmpty) {
+      _showMessage('Este obj.ah não tem idaction válido.');
+      return;
+    }
 
     try {
       await _sealGift(
         postId: postId,
         imagePixel: pixel,
-        idaction: item.idaction,
+        idaction: idaction,
         source: 'inventory',
       );
-
-      if (transferOwner != null) {
-        await _actionHashRepository().setExecutes(
-          idaction: item.idaction,
-          executes: 'transation',
-          newOwner: transferOwner,
-          asGift: true,
-          giftPost: postId,
-          giftSource: 'inventory',
-        );
-        if (!mounted) return;
-        _showMessage('Presente selado e transferência pedida ao ActionHash.');
-      } else {
-        if (!mounted) return;
-        _showMessage(
-          'Presente selado no post. Transferência ActionHash pulada: '
-          'autor só tem id_pru (${authorPru.length} dígitos), falta id_pub.',
-        );
-      }
     } catch (error) {
-      _showMessage('Não foi possível presentear: $error');
+      _showMessage('Não foi possível registrar o presente no Pigeon: $error');
+      return;
+    }
+
+    try {
+      await _actionHashRepository().setExecutes(
+        idaction: idaction,
+        executes: 'transation',
+        newOwner: giftOwner,
+        asGift: true,
+        giftPost: postId,
+        giftSource: 'inventory',
+      );
+      if (!mounted) return;
+      _showMessage('Presente selado e transferência pedida ao ActionHash.');
+    } catch (error) {
+      _showMessage(
+        'O selo foi registrado no Pigeon, mas a transferência ActionHash '
+        'falhou: $error. Confira o ActionHash antes de tentar novamente.',
+      );
     }
   }
+
+  Future<String?> _resolveGiftOwner(PigeonFeedPost post) async {
+    final author = post.author;
+    final feedPubId = (post.authorPubId ?? '').trim();
+    if (_isPublicId(feedPubId)) return feedPubId;
+
+    final knownId = (author.idPub ?? '').trim();
+    if (_isPublicId(knownId)) return knownId;
+    final isOwnProfile = _currentUser?.id.trim() == author.id.trim();
+    final sessionPub = (context.read<AuthState>().publicId ?? '').trim();
+    if (isOwnProfile && _isPublicId(sessionPub)) return sessionPub;
+    for (final contact in _contacts) {
+      if (contact.id == author.id) {
+        final contactId = (contact.idPub ?? '').trim();
+        if (_isPublicId(contactId)) return contactId;
+        break;
+      }
+    }
+
+    final api = _api;
+    if (api == null) return null;
+    try {
+      final profile = await api.getContactProfile(author);
+      final resolvedId = (profile.idPub ?? '').trim();
+      return _isPublicId(resolvedId) ? resolvedId : null;
+    } catch (error) {
+      _showMessage('Não foi possível carregar o id_pub do autor: $error');
+      return null;
+    }
+  }
+
+  bool _isPublicId(String value) => RegExp(r'^\d{12}$').hasMatch(value);
 
   Future<List<ObjAhItem>?> _loadObjAh({required bool store}) async {
     try {

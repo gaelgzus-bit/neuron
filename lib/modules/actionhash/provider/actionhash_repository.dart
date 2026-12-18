@@ -80,25 +80,32 @@ class CacheActionHashRepository implements ActionHashRepository {
     int? giftPost,
     String? giftSource,
   }) async {
+    final cleanIdaction = idaction.trim();
+    if (cleanIdaction.isEmpty) {
+      throw StateError('idaction ausente para atualizar o obj.ah.');
+    }
     if (!const {'use', 'transation', 'burn'}.contains(executes)) {
       throw StateError('Ação inválida para o obj.ah.');
     }
 
     final body = <String, String>{
       'action': 'set_executes',
-      'idaction': idaction,
+      'idaction': cleanIdaction,
       'executes': executes,
     };
     if (executes == 'transation') {
       final owner = newOwner?.trim() ?? '';
-      if (owner.length != 12) {
-        throw StateError('O novo owner deve ter 12 caracteres.');
+      if (!RegExp(r'^\d{12}$').hasMatch(owner)) {
+        throw StateError('O novo owner deve ter 12 dígitos.');
       }
       body['new_owner'] = owner;
       if (asGift) {
         body['gift'] = 'true';
-        final post = giftPost ?? 0;
-        if (post > 0) body['gift_post'] = '$post';
+        final post = giftPost;
+        if (post == null || post <= 0) {
+          throw StateError('id_post positivo é obrigatório para um presente.');
+        }
+        body['gift_post'] = '$post';
         final source = (giftSource ?? 'inventory').trim().toLowerCase();
         body['gift_source'] = source == 'buy' ? 'buy' : 'inventory';
       }
