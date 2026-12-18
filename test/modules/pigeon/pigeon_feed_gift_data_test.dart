@@ -36,7 +36,7 @@ class _FeedResponseClient extends http.BaseClient {
               {
                 'post_id': '42',
                 'id_pru_author': '1234567890',
-                'id_pub_author': 'invalid',
+                'id_pub_author': 'abcdefghijkl',
                 'id_pub_autor': '935711775016',
                 'author_name': 'Autor',
                 'content': 'post válido',

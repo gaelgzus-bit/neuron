@@ -634,7 +634,7 @@ class PigeonApi {
   String _firstValidPublicId(Iterable<dynamic> values) {
     for (final value in values) {
       final text = _string(value);
-      if (text.length == 12) return text;
+      if (RegExp(r'^\d{12}$').hasMatch(text)) return text;
     }
     return '';
   }

@@ -586,9 +586,9 @@ class _InasxPayRoutePanelState extends State<_InasxPayRoutePanel> {
       return;
     }
     final parsedGiftPost = int.tryParse(giftPost);
-    if (isGift && deliverTo.length != 12) {
+    if (isGift && !RegExp(r'^\d{12}$').hasMatch(deliverTo)) {
       setState(
-        () => _statusMsg = 'id_pub do presenteado deve ter 12 caracteres.',
+        () => _statusMsg = 'id_pub do presenteado deve ter 12 dígitos.',
       );
       return;
     }

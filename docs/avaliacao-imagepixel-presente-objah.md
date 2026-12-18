@@ -74,6 +74,7 @@ O código do cliente corresponde ao contrato de `ah1319.php` previamente forneci
 - A aplicação local ainda usa duas chamadas remotas; confirmação final da transferência, idempotência e recuperação automática dependem de suporte do backend e não foram simuladas no cliente.
 - O feed mapeia o id público válido em `PigeonFeedPost.authorPubId`, priorizando `id_pub_author` e `id_pub_autor`; a resolução do destinatário usa esse valor antes de buscar fallbacks.
 - `post_id` ausente, malformado, zero ou negativo agora vira indisponível (`null`) e não inicia compra/transferência. FreeMarket e Inasx também validam que presentes mantenham juntos destinatário e post válido, em vez de degradar silenciosamente para uma compra comum.
+- A integração mais recente do ActionHash para presentes (`asGift`, `giftPost`, `giftSource`) é preservada; a transferência agora recebe o destinatário resolvido e exige `idaction` e `id_post` válidos antes do pedido.
 
 O fluxo de compra tem risco semelhante: `lib/modules/inasx/inasx_screen.dart` volta ao Pigeon e sela o presente após `createFmOrder` retornar, embora a mensagem diga que o job finaliza depois. A confirmação do pedido não deve ser tratada como confirmação de pagamento/entrega; a gravação do selo deve ser ligada ao resultado final do job ou reconciliada por um estado verificável.
 

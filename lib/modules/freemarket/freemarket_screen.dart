@@ -91,7 +91,10 @@ class _CheckoutSummary extends StatelessWidget {
         giftSource.isNotEmpty ||
         (params['after_pay'] ?? '').trim() == 'gift-seal';
 
-    if (buyer.length != 12 || seller.length != 12 || value.isEmpty) {
+    final isValidPublicId = RegExp(r'^\d{12}$');
+    if (!isValidPublicId.hasMatch(buyer) ||
+        !isValidPublicId.hasMatch(seller) ||
+        value.isEmpty) {
       final msg = 'incompleto buyer=${buyer.length} '
           'seller=${seller.length} '
           'value=${value.isEmpty ? 'vazio' : 'ok'}';
@@ -112,11 +115,13 @@ class _CheckoutSummary extends StatelessWidget {
       return;
     }
 
-    if (isGift && giftOwner.length != 12) {
+    if (isGift && !isValidPublicId.hasMatch(giftOwner)) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('id_pub do destinatário inválido para o presente.'),
+            content: Text(
+              'id_pub do destinatário deve ter 12 dígitos para o presente.',
+            ),
           ),
         );
       }

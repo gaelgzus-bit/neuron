@@ -282,7 +282,7 @@ class _PttTabState extends State<PttTab> {
                 child: Text(
                   _isTransmitting
                       ? 'BOTÃO PTT PRESSIONADO'
-                      : 'CANAL GLOBAL #01',
+                      : 'Global',
                   style: TextStyle(
                     color: widget.primary,
                     fontWeight: FontWeight.w700,

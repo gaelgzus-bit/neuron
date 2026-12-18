@@ -258,15 +258,15 @@ class CacheInasxRepository implements InasxRepository {
     String giftPost = '',
   }) async {
     final cleanBuyer = buyer.trim();
-    if (cleanBuyer.length != 12) {
+    if (!RegExp(r'^\d{12}$').hasMatch(cleanBuyer)) {
       throw StateError('buyer ausente: id_pub de 12 dígitos.');
     }
     final cleanDeliverTo = deliverTo.trim();
     final cleanGiftPost = giftPost.trim();
     final parsedGiftPost = int.tryParse(cleanGiftPost);
     final isGift = cleanDeliverTo.isNotEmpty || cleanGiftPost.isNotEmpty;
-    if (isGift && cleanDeliverTo.length != 12) {
-      throw StateError('id_pub do presenteado deve ter 12 caracteres.');
+    if (isGift && !RegExp(r'^\d{12}$').hasMatch(cleanDeliverTo)) {
+      throw StateError('id_pub do presenteado deve ter 12 dígitos.');
     }
     if (isGift && (parsedGiftPost == null || parsedGiftPost <= 0)) {
       throw StateError('id_post do presente deve ser positivo.');
