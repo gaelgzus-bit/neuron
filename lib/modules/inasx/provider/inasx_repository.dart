@@ -263,9 +263,13 @@ class CacheInasxRepository implements InasxRepository {
     }
     final cleanDeliverTo = deliverTo.trim();
     final cleanGiftPost = giftPost.trim();
-    if (cleanGiftPost.isNotEmpty &&
-        (cleanDeliverTo.length != 12 || int.tryParse(cleanGiftPost) == null)) {
-      throw StateError('id_pub do presenteado ou id_post inválido.');
+    final parsedGiftPost = int.tryParse(cleanGiftPost);
+    final isGift = cleanDeliverTo.isNotEmpty || cleanGiftPost.isNotEmpty;
+    if (isGift && cleanDeliverTo.length != 12) {
+      throw StateError('id_pub do presenteado deve ter 12 caracteres.');
+    }
+    if (isGift && (parsedGiftPost == null || parsedGiftPost <= 0)) {
+      throw StateError('id_post do presente deve ser positivo.');
     }
 
     final response = await http

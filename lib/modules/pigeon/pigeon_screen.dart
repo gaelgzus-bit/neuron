@@ -509,7 +509,7 @@ class _PigeonScreenState extends State<PigeonScreen>
       if (!_hasLoadedData) return;
       final postId = int.tryParse(route.params['gift_post'] ?? '');
       _router?.clearActive();
-      if (postId == null) return;
+      if (postId == null || postId <= 0) return;
       PigeonFeedPost? post;
       for (final item in _posts) {
         if (item.postId == postId) {
@@ -532,7 +532,10 @@ class _PigeonScreenState extends State<PigeonScreen>
     final idaction = (route.params['idaction'] ?? '').trim();
     final source = route.params['source'] == 'inventory' ? 'inventory' : 'buy';
     _router?.clearActive();
-    if (postId == null) return;
+    if (postId == null || postId <= 0) {
+      _showMessage('O retorno do presente não trouxe um id_post válido.');
+      return;
+    }
     if (pixel.isEmpty) {
       _showMessage(
         'O retorno do pagamento não trouxe o imagepixel do presente.',
@@ -576,7 +579,7 @@ class _PigeonScreenState extends State<PigeonScreen>
 
   Future<void> _giftPost(PigeonFeedPost post) async {
     final postId = post.postId;
-    if (postId == null) {
+    if (postId == null || postId <= 0) {
       _showMessage('A publicação não está disponível.');
       return;
     }
@@ -604,7 +607,8 @@ class _PigeonScreenState extends State<PigeonScreen>
   }
 
   Future<void> _openGiftChoice(PigeonFeedPost post) async {
-    if (!mounted || post.postId == null) return;
+    final postId = post.postId;
+    if (!mounted || postId == null || postId <= 0) return;
     final palette = EnxosTheme.paletteOf(context);
     final choice = await showModalBottomSheet<String>(
       context: context,
@@ -627,7 +631,7 @@ class _PigeonScreenState extends State<PigeonScreen>
 
   Future<void> _giftFromStore(PigeonFeedPost post) async {
     final postId = post.postId;
-    if (postId == null) return;
+    if (postId == null || postId <= 0) return;
     final items = await _loadObjAh(store: true);
     if (!mounted || items == null) return;
     final item = await _pickObjAh(
@@ -637,7 +641,7 @@ class _PigeonScreenState extends State<PigeonScreen>
     );
     if (!mounted || item == null) return;
     final buyer = (context.read<AuthState>().publicId ?? '').trim();
-    final giftOwner = await _resolveGiftOwner(post.author);
+    final giftOwner = await _resolveGiftOwner(post);
     if (!mounted) return;
     final seller = item.owner.trim();
     final value = item.salePrice.trim();
@@ -678,9 +682,9 @@ class _PigeonScreenState extends State<PigeonScreen>
 
   Future<void> _giftFromInventory(PigeonFeedPost post) async {
     final postId = post.postId;
-    if (postId == null) return;
+    if (postId == null || postId <= 0) return;
 
-    final giftOwner = await _resolveGiftOwner(post.author);
+    final giftOwner = await _resolveGiftOwner(post);
     if (!mounted) return;
     if (giftOwner == null) {
       _showMessage(
@@ -753,7 +757,11 @@ class _PigeonScreenState extends State<PigeonScreen>
     }
   }
 
-  Future<String?> _resolveGiftOwner(PigeonProfile author) async {
+  Future<String?> _resolveGiftOwner(PigeonFeedPost post) async {
+    final author = post.author;
+    final feedPubId = (post.authorPubId ?? '').trim();
+    if (feedPubId.length == 12) return feedPubId;
+
     final knownId = (author.idPub ?? '').trim();
     if (knownId.length == 12) return knownId;
     final isOwnProfile = _currentUser?.id.trim() == author.id.trim();

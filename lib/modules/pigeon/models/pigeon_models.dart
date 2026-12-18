@@ -84,6 +84,7 @@ class PigeonFeedPost {
     required this.likes,
     required this.comments,
     this.postId,
+    this.authorPubId,
     this.imageUrl,
     this.isLiked = false,
     List<PigeonPostGift>? gifts,
@@ -91,6 +92,7 @@ class PigeonFeedPost {
 
   final int? postId;
   final PigeonProfile author;
+  final String? authorPubId;
   final String timeLabel;
   final String content;
   final int comments;

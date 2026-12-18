@@ -64,7 +64,10 @@ class _CheckoutSummary extends StatelessWidget {
   final String loggedPub;
 
   bool get _isPigeonGift =>
-      (route.params['gift_post'] ?? '').trim().isNotEmpty;
+      (route.params['gift_post'] ?? '').trim().isNotEmpty ||
+      (route.params['gift_owner'] ?? '').trim().isNotEmpty ||
+      (route.params['source'] ?? '').trim().isNotEmpty ||
+      (route.params['after_pay'] ?? '').trim() == 'gift-seal';
 
   Future<void> _openInasxPayment(BuildContext context) async {
     final params = Map<String, String>.from(route.params);
@@ -78,8 +81,15 @@ class _CheckoutSummary extends StatelessWidget {
         ? 'objah'
         : params['kind']!.trim();
     final giftPost = (params['gift_post'] ?? '').trim();
+    final giftOwner = (params['gift_owner'] ?? '').trim();
     final giftPixel = (params['image_pixel'] ?? '').trim();
     final giftSource = (params['source'] ?? '').trim();
+    final parsedGiftPost = int.tryParse(giftPost);
+    final isGift =
+        giftPost.isNotEmpty ||
+        giftOwner.isNotEmpty ||
+        giftSource.isNotEmpty ||
+        (params['after_pay'] ?? '').trim() == 'gift-seal';
 
     if (buyer.length != 12 || seller.length != 12 || value.isEmpty) {
       final msg = 'incompleto buyer=${buyer.length} '
@@ -102,7 +112,26 @@ class _CheckoutSummary extends StatelessWidget {
       return;
     }
 
-    if (giftPost.isNotEmpty && giftPixel.isEmpty) {
+    if (isGift && giftOwner.length != 12) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('id_pub do destinatário inválido para o presente.'),
+          ),
+        );
+      }
+      return;
+    }
+    if (isGift && (parsedGiftPost == null || parsedGiftPost <= 0)) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('id_post inválido para o presente.')),
+        );
+      }
+      return;
+    }
+
+    if (isGift && giftPixel.isEmpty) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('imagepixel do presente ausente')),
@@ -135,7 +164,7 @@ class _CheckoutSummary extends StatelessWidget {
     params['return'] = 'freeMarket';
     params['return_ref'] = 'checkout';
 
-    if (giftPost.isEmpty) {
+    if (!isGift) {
       params.remove('gift_post');
       params.remove('image_pixel');
       params.remove('source');

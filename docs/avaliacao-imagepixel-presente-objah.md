@@ -72,6 +72,8 @@ O código do cliente corresponde ao contrato de `ah1319.php` previamente forneci
 - A transferência do inventário exige `idaction` não vazio tanto na seleção quanto na camada de repositório.
 - Falhas ao confirmar `set_executes` ou ao gravar o selo agora orientam verificar ActionHash/feed antes de repetir. Falha ao recarregar o feed após o selo é reportada como erro de atualização, sem sugerir que o selo falhou.
 - A aplicação local ainda usa duas chamadas remotas; confirmação final da transferência, idempotência e recuperação automática dependem de suporte do backend e não foram simuladas no cliente.
+- O feed mapeia o id público válido em `PigeonFeedPost.authorPubId`, priorizando `id_pub_author` e `id_pub_autor`; a resolução do destinatário usa esse valor antes de buscar fallbacks.
+- `post_id` ausente, malformado, zero ou negativo agora vira indisponível (`null`) e não inicia compra/transferência. FreeMarket e Inasx também validam que presentes mantenham juntos destinatário e post válido, em vez de degradar silenciosamente para uma compra comum.
 
 O fluxo de compra tem risco semelhante: `lib/modules/inasx/inasx_screen.dart` volta ao Pigeon e sela o presente após `createFmOrder` retornar, embora a mensagem diga que o job finaliza depois. A confirmação do pedido não deve ser tratada como confirmação de pagamento/entrega; a gravação do selo deve ser ligada ao resultado final do job ou reconciliada por um estado verificável.
 
@@ -79,7 +81,7 @@ Esse retorno da compra não foi alterado nesta correção: embora exista `getFmO
 
 ## Verificações e limites
 
-- Foram adicionados testes Flutter para `P8` em nibble/byte, `P16`, rejeição de nibble em `P17`, índice até 255 em `P256`, paleta/índices inválidos, distinção entre pixel inválido/ausente e rejeição de `idaction` vazio. Eles não foram executados porque Flutter/Dart não estão instalados neste ambiente.
+- Foram adicionados testes Flutter para `P8` em nibble/byte, `P16`, rejeição de nibble em `P17`, índice até 255 em `P256`, paleta/índices inválidos, distinção entre pixel inválido/ausente, rejeição de `idaction` vazio, mapeamento dos aliases de id_pub e rejeição de post id não positivo/incompleto. Eles não foram executados porque Flutter/Dart não estão instalados neste ambiente.
 - A análise estática do código não confirma o conteúdo real retornado pelo `ah1319.php`, nem o estado do banco/worker de ActionHash e Inasx.
 - O `orp_feed.php` local mostra que `gift_post` apenas grava o selo; ele não cobra nem transfere o objeto.
 - Antes de fechar o diagnóstico de uma falha de produção, capturar uma resposta redigida de `list_actionhash`, a resposta de `set_executes`, a resposta de `gift_post` e o estado do `idaction` nos dois serviços. Remover cookies, PINs, tokens e outros dados secretos desses registros.
