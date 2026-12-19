@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
 import '../../../core/enxos/enxos_theme.dart';
 import '../../../modules/actionhash/media/pixel_image.dart';
 import '../models/pigeon_models.dart';
+import '../services/pigeon_image_picker.dart';
 import '../widgets/pigeon_avatar.dart';
 import '../widgets/verified_badge.dart';
 
@@ -30,7 +32,8 @@ class FeedTab extends StatefulWidget {
   final PigeonProfile currentUser;
   final Color primary;
   final EnxosPalette palette;
-  final Future<void> Function(String content) onCreatePost;
+  final Future<void> Function(String content, String? imageDataUri)
+  onCreatePost;
   final Future<void> Function(PigeonFeedPost post) onLikePost;
   final ValueChanged<PigeonProfile> onContactAuthor;
   final Future<void> Function(PigeonFeedPost post, String content) onEditPost;
@@ -47,42 +50,108 @@ class FeedTab extends StatefulWidget {
 class _FeedTabState extends State<FeedTab> {
   Future<void> _composePost() async {
     final controller = TextEditingController();
-    final content = await showDialog<String>(
+    final post = await showDialog<({String content, String? imageDataUri})>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: widget.palette.modal,
-        title: Text(
-          'Criar publicação',
-          style: TextStyle(color: widget.palette.textPrimary),
-        ),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          maxLines: 4,
-          maxLength: 1000,
-          style: TextStyle(color: widget.palette.textPrimary),
-          decoration: const InputDecoration(
-            hintText: 'Em que estás a pensar?',
-            alignLabelWithHint: true,
+      builder: (dialogContext) {
+        String? imageDataUri;
+        Uint8List? imageBytes;
+        String? imageError;
+        return StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            backgroundColor: widget.palette.modal,
+            title: Text(
+              'Criar publicação',
+              style: TextStyle(color: widget.palette.textPrimary),
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: controller,
+                    autofocus: true,
+                    maxLines: 4,
+                    maxLength: 1000,
+                    style: TextStyle(color: widget.palette.textPrimary),
+                    decoration: const InputDecoration(
+                      hintText: 'Em que estás a pensar?',
+                      alignLabelWithHint: true,
+                    ),
+                    onChanged: (_) => setDialogState(() {}),
+                  ),
+                  if (imageBytes != null) ...[
+                    const SizedBox(height: 8),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: Image.memory(
+                        imageBytes!,
+                        height: 140,
+                        width: double.infinity,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                  ],
+                  if (imageError != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        imageError!,
+                        style: const TextStyle(color: Color(0xFFEF4444)),
+                      ),
+                    ),
+                  TextButton.icon(
+                    onPressed: () async {
+                      try {
+                        final image = await pickPigeonImage();
+                        if (image != null) {
+                          setDialogState(() {
+                            imageBytes = image.bytes;
+                            imageDataUri = image.dataUri;
+                            imageError = null;
+                          });
+                        }
+                      } on PigeonImageException catch (error) {
+                        setDialogState(() => imageError = error.message);
+                      } catch (_) {
+                        setDialogState(
+                          () =>
+                              imageError = 'Não foi possível abrir a galeria.',
+                        );
+                      }
+                    },
+                    icon: const Icon(Icons.photo_library_outlined),
+                    label: Text(
+                      imageBytes == null ? 'Adicionar imagem' : 'Trocar imagem',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Cancelar'),
+              ),
+              FilledButton(
+                onPressed: controller.text.trim().isEmpty &&
+                        imageDataUri == null
+                    ? null
+                    : () => Navigator.pop(dialogContext, (
+                        content: controller.text.trim(),
+                        imageDataUri: imageDataUri,
+                      )),
+                child: const Text('Publicar'),
+              ),
+            ],
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () =>
-                Navigator.pop(dialogContext, controller.text.trim()),
-            child: const Text('Publicar'),
-          ),
-        ],
-      ),
+        );
+      },
     );
     controller.dispose();
-    if (content != null && content.isNotEmpty) {
+    if (post != null) {
       try {
-        await widget.onCreatePost(content);
+        await widget.onCreatePost(post.content, post.imageDataUri);
       } catch (error) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(

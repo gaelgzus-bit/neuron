@@ -1,11 +1,11 @@
-import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 
 import '../../../core/enxos/enxos_theme.dart';
 import '../models/pigeon_models.dart';
 import '../services/pigeon_api.dart';
+import '../services/pigeon_image_picker.dart';
 import '../widgets/verified_badge.dart';
 
 class PigeonProfileScreen extends StatefulWidget {
@@ -24,53 +24,48 @@ class PigeonProfileScreen extends StatefulWidget {
 
 class _PigeonProfileScreenState extends State<PigeonProfileScreen> {
   late final TextEditingController _bioController;
-  late final TextEditingController _photoController;
   bool _saving = false;
   String? _error;
+  Uint8List? _selectedPhotoBytes;
+  String? _selectedPhotoDataUri;
 
   @override
   void initState() {
     super.initState();
     _bioController = TextEditingController(text: widget.profile.bio);
-    _photoController = TextEditingController(
-      text: widget.profile.avatarUrl ?? '',
-    );
   }
 
   @override
   void dispose() {
     _bioController.dispose();
-    _photoController.dispose();
-    _photoFocusNode.dispose();
     super.dispose();
   }
 
-  Future<void> _save() async {
-    final photoUrl = _photoController.text.trim();
-    if (photoUrl.isNotEmpty) {
-      final uri = Uri.tryParse(photoUrl);
-      if (uri == null ||
-          !uri.hasScheme ||
-          (uri.scheme != 'https' && uri.scheme != 'http')) {
-        setState(
-          () => _error = 'A foto precisa usar um endereço HTTP ou HTTPS.',
-        );
-        return;
-      }
+  Future<void> _pickPhoto() async {
+    try {
+      final image = await pickPigeonImage();
+      if (image == null || !mounted) return;
+      setState(() {
+        _selectedPhotoBytes = image.bytes;
+        _selectedPhotoDataUri = image.dataUri;
+        _error = null;
+      });
+    } on PigeonImageException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Não foi possível abrir a galeria.');
     }
+  }
 
+  Future<void> _save() async {
     setState(() {
       _saving = true;
       _error = null;
     });
     try {
-      String? photoDataUri;
-      if (photoUrl.isNotEmpty && photoUrl != widget.profile.avatarUrl) {
-        photoDataUri = await _downloadPhoto(photoUrl);
-      }
       final updated = await widget.api.updateProfile(
         bio: _bioController.text.trim(),
-        photoDataUri: photoDataUri,
+        photoDataUri: _selectedPhotoDataUri,
       );
       if (mounted) Navigator.of(context).pop(updated);
     } catch (_) {
@@ -83,42 +78,20 @@ class _PigeonProfileScreenState extends State<PigeonProfileScreen> {
     }
   }
 
-  Future<String> _downloadPhoto(String photoUrl) async {
-    final response = await http
-        .get(Uri.parse(photoUrl))
-        .timeout(const Duration(seconds: 20));
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw const PigeonApiException(
-        'Não foi possível baixar a imagem informada.',
-      );
-    }
-    if (response.bodyBytes.length > 5 * 1024 * 1024) {
-      throw const PigeonApiException('A imagem deve ter no máximo 5 MB.');
-    }
-    final contentType = response.headers['content-type']
-        ?.split(';')
-        .first
-        .trim()
-        .toLowerCase();
-    const supportedTypes = {
-      'image/jpeg',
-      'image/png',
-      'image/gif',
-      'image/webp',
-    };
-    if (contentType == null || !supportedTypes.contains(contentType)) {
-      throw const PigeonApiException('Use uma imagem JPEG, PNG, GIF ou WebP.');
-    }
-    return 'data:$contentType;base64,${base64Encode(response.bodyBytes)}';
-  }
-
   Widget _avatar(EnxosPalette palette) {
-    final photoUrl = _photoController.text.trim();
+    final photoUrl = widget.profile.avatarUrl;
     return CircleAvatar(
       radius: 48,
       backgroundColor: palette.borderAvatar,
       child: ClipOval(
-        child: photoUrl.startsWith('http')
+        child: _selectedPhotoBytes != null
+            ? Image.memory(
+                _selectedPhotoBytes!,
+                width: 96,
+                height: 96,
+                fit: BoxFit.cover,
+              )
+            : photoUrl != null
             ? Image.network(
                 photoUrl,
                 width: 96,
@@ -168,10 +141,10 @@ class _PigeonProfileScreenState extends State<PigeonProfileScreen> {
             Center(child: _avatar(palette)),
             const SizedBox(height: 12),
             Center(
-              child: TextButton(
-                onPressed: () =>
-                    FocusScope.of(context).requestFocus(_photoFocusNode),
-                child: const Text('Alterar foto por URL'),
+              child: OutlinedButton.icon(
+                onPressed: _saving ? null : _pickPhoto,
+                icon: const Icon(Icons.photo_library_outlined),
+                label: const Text('Escolher foto da galeria'),
               ),
             ),
             Center(
@@ -199,18 +172,6 @@ class _PigeonProfileScreenState extends State<PigeonProfileScreen> {
               ),
             ),
             const SizedBox(height: 24),
-            TextField(
-              focusNode: _photoFocusNode,
-              controller: _photoController,
-              keyboardType: TextInputType.url,
-              decoration: const InputDecoration(
-                labelText: 'URL da foto',
-                hintText: 'https://...',
-                prefixIcon: Icon(Icons.image_outlined),
-              ),
-              onChanged: (_) => setState(() {}),
-            ),
-            const SizedBox(height: 16),
             TextField(
               controller: _bioController,
               minLines: 3,
@@ -279,6 +240,4 @@ class _PigeonProfileScreenState extends State<PigeonProfileScreen> {
       ),
     );
   }
-
-  final FocusNode _photoFocusNode = FocusNode();
 }
