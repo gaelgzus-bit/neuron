@@ -79,7 +79,7 @@ class PigeonApi {
               lastMessage: fromMe && content.isNotEmpty
                   ? 'Você: $content'
                   : content,
-              timeLabel: _timeLabel(row['created_at']),
+              timeLabel: _conversationTimeLabel(row['created_at']),
             )
             ..latestMessageId = _string(row['id_mail'])
             ..latestMessageIsMine = fromMe;
@@ -136,13 +136,16 @@ class PigeonApi {
   }
 
   Future<PigeonProfile> getContactProfile(PigeonProfile contact) async {
-    final response = await _get(
-      'get_profile_full',
-      query: {'id_friend': contact.id},
-    );
+    final responses = await Future.wait<Map<String, dynamic>>([
+      _get('get_profile_full', query: {'id_friend': contact.id}),
+      _get('get_status', query: {'id_friend': contact.id}),
+    ]);
+    final response = responses[0];
+    final presence = responses[1];
     final profile = _map(response['profile']);
     final data = _map(response['data']);
     final name = _string(response['custom_name']);
+    final status = _string(presence['label']);
     return PigeonProfile(
       id: contact.id,
       idPub: _firstValidPublicId([
@@ -158,8 +161,10 @@ class PigeonApi {
       bio: _string(profile['prof_bio']),
       avatarUrl: _assetUrl(_string(profile['prof_photo'])) ?? contact.avatarUrl,
       verification: _verification(profile['prof_verified']),
-      isOnline: contact.isOnline,
-      lastSeen: contact.lastSeen,
+      isOnline: status == 'online',
+      lastSeen: status.isEmpty || status == 'desconhecido'
+          ? 'Status indisponível'
+          : status,
     );
   }
 
@@ -249,8 +254,11 @@ class PigeonApi {
         .toList(growable: false);
   }
 
-  Future<void> createPost(String content) async {
-    await _post('create_post', {'content': content.trim()});
+  Future<void> createPost(String content, {String? imageDataUri}) async {
+    await _post('create_post', {
+      'content': content.trim(),
+      'image': imageDataUri,
+    });
   }
 
   Future<void> toggleLike(int postId) async {
@@ -585,7 +593,20 @@ class PigeonApi {
 
   DateTime? _parseDate(dynamic value) {
     if (value is! String || value.trim().isEmpty) return null;
-    return DateTime.tryParse(value.trim().replaceFirst(' ', 'T'));
+    final text = value.trim();
+    final parsed = DateTime.tryParse(text.replaceFirst(' ', 'T'));
+    if (parsed != null) return parsed;
+    final formatted = RegExp(
+      r'^(\d{2})/(\d{2})/(\d{4}) (\d{2}):(\d{2})$',
+    ).firstMatch(text);
+    if (formatted == null) return null;
+    return DateTime(
+      int.parse(formatted[3]!),
+      int.parse(formatted[2]!),
+      int.parse(formatted[1]!),
+      int.parse(formatted[4]!),
+      int.parse(formatted[5]!),
+    );
   }
 
   String _presenceLabel(DateTime? lastSeen) {
@@ -603,6 +624,24 @@ class PigeonApi {
       return raw.substring(raw.length - 5);
     }
     return raw;
+  }
+
+  String _conversationTimeLabel(dynamic value) {
+    final date = _parseDate(value);
+    if (date == null) return _timeLabel(value);
+
+    final now = DateTime.now();
+    if (date.year == now.year &&
+        date.month == now.month &&
+        date.day == now.day) {
+      return '${date.hour.toString().padLeft(2, '0')}:'
+          '${date.minute.toString().padLeft(2, '0')}';
+    }
+
+    final today = DateTime(now.year, now.month, now.day);
+    final messageDay = DateTime(date.year, date.month, date.day);
+    final daysAgo = today.difference(messageDay).inDays;
+    return daysAgo > 0 ? 'há ${daysAgo}d' : _timeLabel(value);
   }
 
   String _relativeTime(dynamic value) {

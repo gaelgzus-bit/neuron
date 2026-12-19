@@ -426,11 +426,11 @@ class _PigeonScreenState extends State<PigeonScreen>
     }
   }
 
-  Future<void> _createPost(String content) async {
+  Future<void> _createPost(String content, String? imageDataUri) async {
     final api = _api;
     if (api == null) return;
     try {
-      await api.createPost(content);
+      await api.createPost(content, imageDataUri: imageDataUri);
       final posts = await api.getFeed();
       if (mounted)
         setState(() {
