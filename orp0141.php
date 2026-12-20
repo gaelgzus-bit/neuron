@@ -72,9 +72,9 @@ try {
          ORDER BY CASE
              WHEN TRIM(id_pru) = TRIM(:preferred_module_id) AND :prefer_module_id = 1 THEN 0
              WHEN TRIM(id_pub) = TRIM(:preferred_public_id)
-                  AND TRIM(id_pru) <> TRIM(id_pub) THEN 0
-             WHEN TRIM(id_pub) = TRIM(:preferred_public_id) THEN 1
-             ELSE 2
+                  AND TRIM(id_pru) <> TRIM(id_pub) THEN 1
+             WHEN TRIM(id_pub) = TRIM(:preferred_public_id) THEN 2
+             ELSE 3
          END
          LIMIT 1'
     );
