@@ -249,19 +249,43 @@ if (!function_exists('pigeon_attach_author_pub')) {
 switch ($action) {
 
     case 'get_feed':
+        $globalFeed = ($_REQUEST['scope'] ?? 'contacts') === 'global';
+        $hasNationName = pigeon_table_has_column($pdo, 'enx_nation', 'name');
+        $hasNationPru = pigeon_table_has_column($pdo, 'enx_nation', 'id_pru');
+        $authorName = $hasNationName && $hasNationPru
+            ? "COALESCE(NULLIF((SELECT e.name FROM enx_nation e WHERE TRIM(e.id_pru) = TRIM(f.id_pru_author) LIMIT 1), ''), NULLIF(t.name_friend, ''), f.id_pru_author)"
+            : "COALESCE(NULLIF(t.name_friend, ''), f.id_pru_author)";
+        $feedFilter = $globalFeed
+            ? ''
+            : 'WHERE f.id_pru_author = :my_id_filter
+                   OR f.id_pru_author IN (SELECT id_friend FROM pru_tact WHERE id_pru = :my_id_sub)';
+        $params = [':my_id_like' => $id_pru_str, ':my_id_tact' => $id_pru_str];
+        if (!$globalFeed) {
+            $params[':my_id_filter'] = $id_pru_str;
+            $params[':my_id_sub'] = $id_pru_str;
+        }
+
+        $ownerName = '';
+        if ($hasNationName && $hasNationPru) {
+            $owner = $db->select(
+                "SELECT name FROM enx_nation WHERE TRIM(id_pru) = TRIM(:id_pru) LIMIT 1",
+                [':id_pru' => $id_pru_str]
+            );
+            $ownerName = trim((string)($owner[0]['name'] ?? ''));
+        }
+
         $posts = $db->select(
             "SELECT f.id AS post_id, f.id_pru_author, f.content, f.media_url, f.media_type, f.likes_count, f.created_at,
-                    COALESCE(t.name_friend, f.id_pru_author) AS author_name,
+                    $authorName AS author_name,
                     COALESCE(n.prof_verified, 0) AS prof_verified,
                     COALESCE(n.prof_photo, '') AS prof_photo,
                     (SELECT COUNT(*) FROM pru_feed_likes fl WHERE fl.id_post = f.id AND fl.id_pru_liker = :my_id_like) AS liked_by_me
              FROM pru_feed f
              LEFT JOIN pru_tact t ON TRIM(t.id_pru) = TRIM(:my_id_tact) AND TRIM(t.id_friend) = TRIM(f.id_pru_author)
              LEFT JOIN pru_nnm n  ON TRIM(n.id_pru) = TRIM(f.id_pru_author)
-             WHERE f.id_pru_author = :my_id_filter
-                OR f.id_pru_author IN (SELECT id_friend FROM pru_tact WHERE id_pru = :my_id_sub)
+             $feedFilter
              ORDER BY f.created_at DESC LIMIT 50",
-            [':my_id_like' => $id_pru_str, ':my_id_tact' => $id_pru_str, ':my_id_filter' => $id_pru_str, ':my_id_sub' => $id_pru_str]
+            $params
         );
         $posts = $posts ?: [];
         try {
@@ -279,7 +303,7 @@ switch ($action) {
             }
             unset($post);
         }
-        echo json_encode(['status' => 'success', 'action' => 'get_feed', 'total' => count($posts), 'data' => $posts]);
+        echo json_encode(['status' => 'success', 'action' => 'get_feed', 'owner_name' => $ownerName, 'total' => count($posts), 'data' => $posts]);
         break;
 
     case 'create_post':

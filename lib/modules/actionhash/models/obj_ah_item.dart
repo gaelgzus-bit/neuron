@@ -57,6 +57,9 @@ class ObjAhItem {
     return name.isEmpty ? 'obj.ah' : name;
   }
 
+  String get description =>
+      _contentData?['description']?.toString().trim() ?? '';
+
   /// Backend usa "sale": true (não for_sale)
   bool get isForSale {
     final v = _contentData?['sale'] ?? _contentData?['for_sale'];
