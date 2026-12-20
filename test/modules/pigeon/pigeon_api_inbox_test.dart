@@ -71,6 +71,41 @@ void main() {
     expect(profile.lastSeen, 'há 30d');
   });
 
+  test('uses public name and badge data in contact profile details', () async {
+    final api = PigeonApi(
+      client: _PigeonApiClient({
+        'get_profile_full': {
+          'status': 'success',
+          'custom_name': 'contact',
+          'profile': {
+            'name': 'Nome público',
+            'prof_bio': 'Bio pública',
+            'prof_photo': '/assets/global/avatar.png',
+            'prof_verified': 0,
+            'show_badges': 1,
+            'badges': [
+              {'image_pixel': 'P1|000000|'.padRight(1033, '0'), 'description': 'Badge'},
+            ],
+          },
+        },
+        'get_status': {'status': 'success', 'label': 'há 2d'},
+      }),
+    );
+    addTearDown(api.dispose);
+    await api.initialize('me');
+
+    final profile = await api.getContactProfile(
+      const PigeonProfile(id: 'contact', name: 'contact'),
+    );
+
+    expect(profile.name, 'Nome público');
+    expect(profile.bio, 'Bio pública');
+    expect(profile.avatarUrl, 'https://pigeon.enxos.online/assets/global/avatar.png');
+    expect(profile.lastSeen, 'há 2d');
+    expect(profile.showBadges, isTrue);
+    expect(profile.badges.single.description, 'Badge');
+  });
+
   test('shows relative timestamps inside chat bubbles', () async {
     final now = DateTime.now();
     final sentAt = DateTime(
@@ -177,26 +212,74 @@ void main() {
     expect(client.lastPath, '/src/orp0141.php');
   });
 
-  test('requests the global feed and reads the public profile name', () async {
+  test('publishes the selected badge cover and visibility preference', () async {
     final client = _PigeonApiClient({
-      'get_feed': {
-        'status': 'success',
-        'owner_name': 'Nome público',
-        'data': [],
-      },
+      'update_profile': {'status': 'success'},
       'get_profile': {
         'status': 'success',
-        'data': {'prof_bio': '', 'prof_photo': '', 'prof_verified': 0},
+        'data': {
+          'name': 'Nome público',
+          'show_badges': 0,
+          'badges': [],
+        },
       },
     });
     final api = PigeonApi(client: client);
     addTearDown(api.dispose);
     await api.initialize('me');
 
-    await api.getFeed(global: true);
+    final profile = await api.updateProfile(
+      bio: 'Bio',
+      badges: const [
+        PigeonProfileBadge(imagePixel: 'pixel-data', description: 'Emblema'),
+      ],
+      showBadges: false,
+    );
+
+    expect(client.lastProfileUpdate, {
+      'bio': 'Bio',
+      'photo': null,
+      'show_badges': false,
+      'badges': [
+        {'image_pixel': 'pixel-data', 'description': 'Emblema'},
+      ],
+    });
+    expect(profile.showBadges, isFalse);
+  });
+
+  test('requests the global feed and reads the public profile name', () async {
+    final client = _PigeonApiClient({
+      'get_feed': {
+        'status': 'success',
+        'owner_name': 'Nome público',
+        'data': [
+          {
+            'post_id': '1',
+            'id_pru_author': 'author-id',
+            'author_name': 'Nome real do autor',
+            'content': 'Post global',
+          },
+        ],
+      },
+      'get_profile': {
+        'status': 'success',
+        'data': {
+          'name': 'Nome público',
+          'prof_bio': '',
+          'prof_photo': '',
+          'prof_verified': 0,
+        },
+      },
+    });
+    final api = PigeonApi(client: client);
+    addTearDown(api.dispose);
+    await api.initialize('me');
+
+    final posts = await api.getFeed(global: true);
     final profile = await api.getOwnProfile();
 
     expect(client.lastFeedScope, 'global');
+    expect(posts.single.author.name, 'Nome real do autor');
     expect(profile.name, 'Nome público');
   });
 
@@ -225,6 +308,7 @@ class _PigeonApiClient extends http.BaseClient {
 
   final Map<String, Map<String, dynamic>> responses;
   Map<String, dynamic>? lastPostBody;
+  Map<String, dynamic>? lastProfileUpdate;
   String? lastFeedScope;
   String? lastPath;
 
@@ -237,6 +321,10 @@ class _PigeonApiClient extends http.BaseClient {
     }
     if (action == 'create_post' && request is http.Request) {
       lastPostBody = jsonDecode(request.body) as Map<String, dynamic>;
+    }
+    if (action == 'update_profile' && request is http.Request) {
+      lastProfileUpdate =
+          jsonDecode(request.body) as Map<String, dynamic>;
     }
 
     final response = request.url.host == 'tts.enxos.online'

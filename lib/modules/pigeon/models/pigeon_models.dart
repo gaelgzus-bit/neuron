@@ -1,5 +1,15 @@
 enum PigeonVerification { none, blue, system }
 
+class PigeonProfileBadge {
+  const PigeonProfileBadge({
+    required this.imagePixel,
+    this.description = '',
+  });
+
+  final String imagePixel;
+  final String description;
+}
+
 class PigeonProfile {
   const PigeonProfile({
     required this.name,
@@ -11,6 +21,8 @@ class PigeonProfile {
     this.avatarUrl,
     this.isBlocked = false,
     this.lastSeen,
+    this.showBadges = true,
+    this.badges = const [],
   });
 
   final String name;
@@ -22,6 +34,8 @@ class PigeonProfile {
   final String? avatarUrl;
   final bool isBlocked;
   final String? lastSeen;
+  final bool showBadges;
+  final List<PigeonProfileBadge> badges;
 
   String get initial {
     final value = name.trim();

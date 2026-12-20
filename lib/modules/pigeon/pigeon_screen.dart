@@ -80,15 +80,9 @@ class _PigeonScreenState extends State<PigeonScreen>
 
   Future<void> _loadProfilePreferences() async {
     try {
-      final values = await Future.wait<Object>([
-        PigeonProfilePreferences.getFeedScope(),
-        PigeonProfilePreferences.getShowBadges(),
-      ]);
+      final scope = await PigeonProfilePreferences.getFeedScope();
       if (!mounted) return;
-      setState(() {
-        _feedScope = values[0] as PigeonFeedScope;
-        _showBadges = values[1] as bool;
-      });
+      setState(() => _feedScope = scope);
     } catch (error) {
       _showMessage('Não foi possível carregar as preferências do perfil: $error');
     }
@@ -207,6 +201,7 @@ class _PigeonScreenState extends State<PigeonScreen>
           ..clear()
           ..addAll(refreshedPosts);
         _currentUser = ownProfile;
+        _showBadges = ownProfile.showBadges;
         _loadError = null;
         _isLoading = false;
         _hasLoadedData = true;
@@ -459,13 +454,22 @@ class _PigeonScreenState extends State<PigeonScreen>
         ? await _loadObjAh(store: false)
         : <ObjAhItem>[];
     if (!mounted) return;
-    final badges = (inventory ?? <ObjAhItem>[])
-        .where(
-          (item) =>
-              item.typeobj.toLowerCase() == 'badge' &&
-              (item.imagePixel?.trim().isNotEmpty ?? false),
-        )
-        .toList(growable: false);
+    final badges = inventory == null
+        ? profile.badges
+        : inventory
+              .where(
+                (item) =>
+                    item.typeobj.toLowerCase() == 'badge' &&
+                    (item.imagePixel?.trim().isNotEmpty ?? false),
+              )
+              .map(
+                (item) => PigeonProfileBadge(
+                  imagePixel: item.imagePixel!.trim(),
+                  description: item.description.trim(),
+                ),
+              )
+              .take(24)
+              .toList(growable: false);
     final updated = await Navigator.of(context).push<PigeonProfile>(
       MaterialPageRoute<PigeonProfile>(
         builder: (_) => PigeonProfileScreen(
@@ -1049,6 +1053,8 @@ class _PigeonScreenState extends State<PigeonScreen>
         avatarUrl: profile.avatarUrl,
         isBlocked: profile.isBlocked,
         lastSeen: profile.lastSeen,
+        showBadges: profile.showBadges,
+        badges: profile.badges,
       );
 
   Widget _loadingOrError(EnxosPalette palette) {

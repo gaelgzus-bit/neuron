@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../../../core/enxos/enxos_theme.dart';
 import '../../actionhash/media/pixel_image.dart';
-import '../../actionhash/models/obj_ah_item.dart';
 import '../models/pigeon_models.dart';
 import '../services/pigeon_api.dart';
 import '../services/pigeon_image_picker.dart';
@@ -25,7 +24,7 @@ class PigeonProfileScreen extends StatefulWidget {
 
   final PigeonProfile profile;
   final PigeonApi api;
-  final List<ObjAhItem> badges;
+  final List<PigeonProfileBadge> badges;
   final PigeonFeedScope feedScope;
   final bool showBadges;
   final Future<void> Function(PigeonFeedScope) onFeedScopeChanged;
@@ -88,8 +87,16 @@ class _PigeonProfileScreenState extends State<PigeonProfileScreen> {
   }
 
   Future<void> _setShowBadges(bool show) async {
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
     try {
-      await PigeonProfilePreferences.setShowBadges(show);
+      await widget.api.updateProfile(
+        bio: _bioController.text.trim(),
+        badges: _profileBadges,
+        showBadges: show,
+      );
       if (!mounted) return;
       setState(() => _showBadges = show);
       widget.onShowBadgesChanged(show);
@@ -97,6 +104,8 @@ class _PigeonProfileScreenState extends State<PigeonProfileScreen> {
       if (mounted) {
         setState(() => _error = 'Não foi possível salvar a opção de badges.');
       }
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
   }
 
@@ -109,6 +118,8 @@ class _PigeonProfileScreenState extends State<PigeonProfileScreen> {
       final updated = await widget.api.updateProfile(
         bio: _bioController.text.trim(),
         photoDataUri: _selectedPhotoDataUri,
+        badges: _profileBadges,
+        showBadges: _showBadges,
       );
       if (mounted) Navigator.of(context).pop(updated);
     } catch (_) {
@@ -120,6 +131,11 @@ class _PigeonProfileScreenState extends State<PigeonProfileScreen> {
       }
     }
   }
+
+  List<PigeonProfileBadge> get _profileBadges => widget.badges
+      .where((badge) => badge.imagePixel.trim().isNotEmpty)
+      .take(24)
+      .toList(growable: false);
 
   Widget _avatar(EnxosPalette palette) {
     final photoUrl = widget.profile.avatarUrl;
@@ -428,7 +444,7 @@ class _PigeonProfileScreenState extends State<PigeonProfileScreen> {
             ),
             const SizedBox(height: 12),
             Text(
-              'Biografia e foto são atualizadas no servidor Pigeon. O nome público é o seu ID.',
+              'Biografia, foto e emblemas públicos são atualizados no Pigeon.',
               textAlign: TextAlign.center,
               style: TextStyle(color: palette.textMuted, fontSize: 12),
             ),

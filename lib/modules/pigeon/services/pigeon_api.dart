@@ -132,6 +132,8 @@ class PigeonApi {
     final response = await _get('get_profile');
     final data = _map(response['data']);
     final id = _requireUserId();
+    final name = _string(data['name']);
+    if (name.isNotEmpty) _ownerName = name;
     return PigeonProfile(
       id: id,
       name: _ownerName?.isNotEmpty == true ? _ownerName! : id,
@@ -139,6 +141,9 @@ class PigeonApi {
       avatarUrl: _assetUrl(_string(data['prof_photo'])),
       verification: _verification(data['prof_verified']),
       isOnline: true,
+      showBadges: data['show_badges'] == null ||
+          (data['show_badges'] != false && _asInt(data['show_badges']) != 0),
+      badges: _badgesFrom(data['badges']),
     );
   }
 
@@ -151,7 +156,11 @@ class PigeonApi {
     final presence = responses[1];
     final profile = _map(response['profile']);
     final data = _map(response['data']);
-    final name = _string(response['custom_name']);
+    final publicName = _string(profile['name']);
+    final customName = _string(response['custom_name']);
+    final name = customName.isNotEmpty && customName != contact.id
+        ? customName
+        : publicName;
     final status = _string(presence['label']);
     return PigeonProfile(
       id: contact.id,
@@ -172,14 +181,31 @@ class PigeonApi {
       lastSeen: status.isEmpty || status == 'desconhecido'
           ? 'Status indisponível'
           : status,
+      showBadges: profile['show_badges'] == null ||
+          (profile['show_badges'] != false &&
+              _asInt(profile['show_badges']) != 0),
+      badges: _badgesFrom(profile['badges']),
     );
   }
 
   Future<PigeonProfile> updateProfile({
     required String bio,
     String? photoDataUri,
+    required List<PigeonProfileBadge> badges,
+    required bool showBadges,
   }) async {
-    await _post('update_profile', {'bio': bio, 'photo': photoDataUri});
+    await _post('update_profile', {
+      'bio': bio,
+      'photo': photoDataUri,
+      'show_badges': showBadges,
+      'badges': [
+        for (final badge in badges)
+          {
+            'image_pixel': badge.imagePixel,
+            'description': badge.description,
+          },
+      ],
+    });
     return getOwnProfile();
   }
 
@@ -740,6 +766,21 @@ class PigeonApi {
     return data
         .whereType<Map>()
         .map((row) => Map<String, dynamic>.from(row))
+        .toList(growable: false);
+  }
+
+  List<PigeonProfileBadge> _badgesFrom(dynamic value) {
+    if (value is! List) return const [];
+    return value
+        .whereType<Map>()
+        .map((row) => Map<String, dynamic>.from(row))
+        .map(
+          (row) => PigeonProfileBadge(
+            imagePixel: _string(row['image_pixel']).trim(),
+            description: _string(row['description']).trim(),
+          ),
+        )
+        .where((badge) => badge.imagePixel.isNotEmpty)
         .toList(growable: false);
   }
 
