@@ -247,10 +247,12 @@ void main() {
     expect(profile.showBadges, isFalse);
   });
 
-  test('requests the global feed and reads the public profile name', () async {
+  test('uses the server feed scope and reads the public profile name', () async {
     final client = _PigeonApiClient({
       'get_feed': {
         'status': 'success',
+        'scope': 'global',
+        'feed_scope': 'global',
         'owner_name': 'Nome público',
         'data': [
           {
@@ -275,12 +277,38 @@ void main() {
     addTearDown(api.dispose);
     await api.initialize('me');
 
-    final posts = await api.getFeed(global: true);
+    final posts = await api.getFeed();
     final profile = await api.getOwnProfile();
 
-    expect(client.lastFeedScope, 'global');
+    expect(api.feedScope, PigeonFeedScope.global);
+    expect(client.lastFeedRequestScope, isNull);
     expect(posts.single.author.name, 'Nome real do autor');
     expect(profile.name, 'Nome público');
+  });
+
+  test('saves feed scope and reloads without a scope query parameter', () async {
+    final client = _PigeonApiClient({
+      'set_feed_scope': {
+        'status': 'success',
+        'feed_scope': 'global',
+      },
+      'get_feed': {
+        'status': 'success',
+        'scope': 'global',
+        'feed_scope': 'global',
+        'data': [],
+      },
+    });
+    final api = PigeonApi(client: client);
+    addTearDown(api.dispose);
+    await api.initialize('me');
+
+    await api.setFeedScope(PigeonFeedScope.global);
+    await api.getFeed();
+
+    expect(client.lastFeedScopeUpdate, {'scope': 'global'});
+    expect(client.lastFeedRequestScope, isNull);
+    expect(api.feedScope, PigeonFeedScope.global);
   });
 
   test('sends an optional image with a feed post', () async {
@@ -309,7 +337,7 @@ class _PigeonApiClient extends http.BaseClient {
   final Map<String, Map<String, dynamic>> responses;
   Map<String, dynamic>? lastPostBody;
   Map<String, dynamic>? lastProfileUpdate;
-  String? lastFeedScope;
+  String? lastFeedRequestScope;
   String? lastPath;
 
   @override
@@ -317,14 +345,19 @@ class _PigeonApiClient extends http.BaseClient {
     final action = request.url.queryParameters['action'];
     lastPath = request.url.path;
     if (action == 'get_feed') {
-      lastFeedScope = request.url.queryParameters['scope'];
+      lastFeedRequestScope = request.url.queryParameters['scope'];
     }
     if (action == 'create_post' && request is http.Request) {
       lastPostBody = jsonDecode(request.body) as Map<String, dynamic>;
     }
-    if (action == 'update_profile' && request is http.Request) {
-      lastProfileUpdate =
-          jsonDecode(request.body) as Map<String, dynamic>;
+    if ((action == 'update_profile' || action == 'set_feed_scope') &&
+        request is http.Request) {
+      final body = jsonDecode(request.body) as Map<String, dynamic>;
+      if (action == 'update_profile') {
+        lastProfileUpdate = body;
+      } else {
+        lastFeedScopeUpdate = body;
+      }
     }
 
     final response = request.url.host == 'tts.enxos.online'
@@ -341,4 +374,6 @@ class _PigeonApiClient extends http.BaseClient {
       headers: {'content-type': 'application/json; charset=utf-8'},
     );
   }
+
+  Map<String, dynamic>? lastFeedScopeUpdate;
 }

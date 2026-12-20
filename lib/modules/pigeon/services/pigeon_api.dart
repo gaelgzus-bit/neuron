@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 
 import '../models/pigeon_models.dart';
+import 'pigeon_profile_preferences.dart';
 
 /// Cliente do contrato PHP já utilizado pelo Pigeon Web.
 class PigeonApi {
@@ -19,6 +20,7 @@ class PigeonApi {
   String? _userId;
   String? _dtts;
   String? _ownerName;
+  PigeonFeedScope? _feedScope;
   String? _sessionCookie;
   bool _disposed = false;
 
@@ -307,14 +309,13 @@ class PigeonApi {
   }
 
   String? get ownerName => _ownerName;
+  PigeonFeedScope? get feedScope => _feedScope;
 
-  Future<List<PigeonFeedPost>> getFeed({bool global = false}) async {
-    final response = await _get(
-      'get_feed',
-      query: {'scope': global ? 'global' : 'contacts'},
-    );
+  Future<List<PigeonFeedPost>> getFeed() async {
+    final response = await _get('get_feed');
     final ownerName = _string(response['owner_name']);
     if (ownerName.isNotEmpty) _ownerName = ownerName;
+    _updateFeedScope(response['feed_scope'] ?? response['scope']);
     return _rows(response)
         .map((row) {
           final authorId = _string(row['id_pru_author']);
@@ -346,6 +347,23 @@ class PigeonApi {
           );
         })
         .toList(growable: false);
+  }
+
+  Future<PigeonFeedScope> setFeedScope(PigeonFeedScope scope) async {
+    final response = await _post('set_feed_scope', {'scope': scope.name});
+    _updateFeedScope(response['feed_scope']);
+    return _feedScope ?? scope;
+  }
+
+  void _updateFeedScope(dynamic value) {
+    switch (_string(value)) {
+      case 'contacts':
+        _feedScope = PigeonFeedScope.contacts;
+        break;
+      case 'global':
+        _feedScope = PigeonFeedScope.global;
+        break;
+    }
   }
 
   Future<void> createPost(String content, {String? imageDataUri}) async {

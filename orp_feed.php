@@ -145,6 +145,92 @@ if (!function_exists('pigeon_table_has_column')) {
     }
 }
 
+if (!function_exists('pigeon_ensure_feed_scope_column')) {
+    function pigeon_ensure_feed_scope_column(PDO $pdo): bool
+    {
+        $columnExists = static function () use ($pdo): bool {
+            $stmt = $pdo->prepare(
+                "SELECT COUNT(*) FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = DATABASE()
+                   AND TABLE_NAME = 'pru_nnm'
+                   AND COLUMN_NAME = 'feed_scope'"
+            );
+            $stmt->execute();
+            return (int)$stmt->fetchColumn() > 0;
+        };
+        try {
+            if ($columnExists()) {
+                return true;
+            }
+        } catch (Throwable $e) {
+            error_log('[PigeonFeedScope] Could not inspect pru_nnm.feed_scope: ' . $e->getMessage());
+            return false;
+        }
+        try {
+            $pdo->exec(
+                "ALTER TABLE pru_nnm
+                 ADD COLUMN feed_scope ENUM('contacts','global')
+                 NOT NULL DEFAULT 'contacts'"
+            );
+        } catch (Throwable $e) {
+            error_log('[PigeonFeedScope] Could not add pru_nnm.feed_scope: ' . $e->getMessage());
+        }
+        try {
+            return $columnExists();
+        } catch (Throwable $e) {
+            error_log('[PigeonFeedScope] Could not verify pru_nnm.feed_scope: ' . $e->getMessage());
+            return false;
+        }
+    }
+}
+
+if (!function_exists('pigeon_get_feed_scope')) {
+    function pigeon_get_feed_scope(PDO $pdo, string $idPru): string
+    {
+        if (!pigeon_ensure_feed_scope_column($pdo)) {
+            return 'contacts';
+        }
+        try {
+            $stmt = $pdo->prepare(
+                'SELECT feed_scope FROM pru_nnm
+                 WHERE TRIM(id_pru) = TRIM(:id_pru) LIMIT 1'
+            );
+            $stmt->execute([':id_pru' => $idPru]);
+            $scope = $stmt->fetchColumn();
+            return in_array($scope, ['contacts', 'global'], true)
+                ? $scope
+                : 'contacts';
+        } catch (Throwable $e) {
+            error_log('[PigeonFeedScope] Could not read feed scope: ' . $e->getMessage());
+            return 'contacts';
+        }
+    }
+}
+
+if (!function_exists('pigeon_set_feed_scope')) {
+    function pigeon_set_feed_scope(PDO $pdo, string $idPru, string $scope): bool
+    {
+        $scope = strtolower(trim($scope));
+        if (!in_array($scope, ['contacts', 'global'], true)) {
+            return false;
+        }
+        if (!pigeon_ensure_feed_scope_column($pdo)) {
+            return false;
+        }
+        $stmt = $pdo->prepare(
+            'INSERT INTO pru_nnm (id_pru, id_pub, feed_scope)
+             VALUES (:id_pru, :id_pub, :insert_scope)
+             ON DUPLICATE KEY UPDATE feed_scope = :update_scope'
+        );
+        return $stmt->execute([
+            ':id_pru' => $idPru,
+            ':id_pub' => $idPru,
+            ':insert_scope' => $scope,
+            ':update_scope' => $scope,
+        ]);
+    }
+}
+
 if (!function_exists('pigeon_attach_author_pub')) {
     /**
      * pru_feed só tem id_pru_author. O app precisa do id_pub do autor (12
@@ -229,8 +315,46 @@ if (!function_exists('pigeon_attach_author_pub')) {
 
 switch ($action) {
 
+    case 'set_feed_scope':
+        $decodedInput = json_decode(file_get_contents('php://input'), true);
+        $requestedScope = is_array($decodedInput)
+            ? trim((string)($decodedInput['scope'] ?? ''))
+            : '';
+        if (!in_array($requestedScope, ['contacts', 'global'], true)) {
+            echo json_encode([
+                'status' => 'error',
+                'code' => 'PRU_400',
+                'message' => 'Scope inválido. Use contacts ou global.',
+            ]);
+            break;
+        }
+        try {
+            if (!pigeon_set_feed_scope($pdo, $id_pru_str, $requestedScope)) {
+                echo json_encode([
+                    'status' => 'error',
+                    'code' => 'PRU_500',
+                    'message' => 'Não foi possível salvar a preferência do feed.',
+                ]);
+                break;
+            }
+            echo json_encode([
+                'status' => 'success',
+                'action' => 'set_feed_scope',
+                'feed_scope' => $requestedScope,
+            ]);
+        } catch (Throwable $e) {
+            error_log('[PigeonFeedScope] Could not save feed scope: ' . $e->getMessage());
+            echo json_encode([
+                'status' => 'error',
+                'code' => 'PRU_500',
+                'message' => 'Não foi possível salvar a preferência do feed.',
+            ]);
+        }
+        break;
+
     case 'get_feed':
-        $scope = (string)($_REQUEST['scope'] ?? 'contacts');
+        $feedScope = pigeon_get_feed_scope($pdo, $id_pru_str);
+        $scope = $feedScope;
         $isGlobalFeed = $scope === 'global';
         $nationNameJoin = '';
         $nationNameExpr = "COALESCE(NULLIF(TRIM(t.name_friend), ''), f.id_pru_author)";
@@ -297,7 +421,8 @@ switch ($action) {
             'status' => 'success',
             'action' => 'get_feed',
             'owner_name' => $ownerName,
-            'scope' => $isGlobalFeed ? 'global' : 'contacts',
+            'scope' => $scope,
+            'feed_scope' => $feedScope,
             'total' => count($posts),
             'data' => $posts,
         ]);

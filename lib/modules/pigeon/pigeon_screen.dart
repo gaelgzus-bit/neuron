@@ -72,30 +72,20 @@ class _PigeonScreenState extends State<PigeonScreen>
       ..addListener(_handleTabChange);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       _router = context.read<EnxRouter>()..addListener(_onGiftReturn);
-      await _loadProfilePreferences();
       await _initialize();
       _loadSoundPreference();
     });
   }
 
-  Future<void> _loadProfilePreferences() async {
-    try {
-      final scope = await PigeonProfilePreferences.getFeedScope();
-      if (!mounted) return;
-      setState(() => _feedScope = scope);
-    } catch (error) {
-      _showMessage('Não foi possível carregar as preferências do perfil: $error');
-    }
-  }
-
   Future<void> _setFeedScope(PigeonFeedScope scope) async {
-    setState(() => _feedScope = scope);
     final api = _api;
     if (api == null) return;
     try {
-      final posts = await api.getFeed(global: scope == PigeonFeedScope.global);
+      await api.setFeedScope(scope);
+      final posts = await api.getFeed();
       if (!mounted) return;
       setState(() {
+        _feedScope = api.feedScope ?? scope;
         _posts
           ..clear()
           ..addAll(posts);
@@ -163,7 +153,7 @@ class _PigeonScreenState extends State<PigeonScreen>
       final results = await Future.wait<Object>([
         api.getInbox(),
         api.getContacts(),
-        api.getFeed(global: _feedScope == PigeonFeedScope.global),
+        api.getFeed(),
       ]);
       final ownProfile = await api.getOwnProfile();
       if (!mounted) return;
@@ -200,6 +190,7 @@ class _PigeonScreenState extends State<PigeonScreen>
         _posts
           ..clear()
           ..addAll(refreshedPosts);
+        _feedScope = api.feedScope ?? _feedScope;
         _currentUser = ownProfile;
         _showBadges = ownProfile.showBadges;
         _loadError = null;
@@ -522,7 +513,7 @@ class _PigeonScreenState extends State<PigeonScreen>
     if (api == null) return;
     try {
       await api.createPost(content, imageDataUri: imageDataUri);
-      final posts = await api.getFeed(global: _feedScope == PigeonFeedScope.global);
+      final posts = await api.getFeed();
       if (mounted)
         setState(() {
           _posts
@@ -540,7 +531,7 @@ class _PigeonScreenState extends State<PigeonScreen>
     if (api == null || postId == null) return;
     try {
       await api.toggleLike(postId);
-      final posts = await api.getFeed(global: _feedScope == PigeonFeedScope.global);
+      final posts = await api.getFeed();
       if (mounted)
         setState(() {
           _posts
@@ -559,7 +550,7 @@ class _PigeonScreenState extends State<PigeonScreen>
       throw const PigeonApiException('A publicação não está disponível.');
     }
     await api.editPost(postId: postId, content: content);
-    final posts = await api.getFeed(global: _feedScope == PigeonFeedScope.global);
+    final posts = await api.getFeed();
     if (mounted)
       setState(() {
         _posts
@@ -575,7 +566,7 @@ class _PigeonScreenState extends State<PigeonScreen>
       throw const PigeonApiException('A publicação não está disponível.');
     }
     await api.deletePost(postId);
-    final posts = await api.getFeed(global: _feedScope == PigeonFeedScope.global);
+    final posts = await api.getFeed();
     if (mounted)
       setState(() {
         _posts
@@ -983,7 +974,7 @@ class _PigeonScreenState extends State<PigeonScreen>
       idaction: idaction,
       source: source,
     );
-    final posts = await api.getFeed(global: _feedScope == PigeonFeedScope.global);
+    final posts = await api.getFeed();
     if (!mounted) return;
     setState(() {
       _posts

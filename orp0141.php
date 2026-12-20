@@ -78,7 +78,7 @@ $db->execute(
 );
 
 // ── Roteamento para módulos ───────────────────────────────────────────────────
-$feedActions = ['get_feed', 'create_post', 'edit_post', 'delete_post', 'report_post', 'toggle_like', 'gift_post'];
+$feedActions = ['get_feed', 'set_feed_scope', 'create_post', 'edit_post', 'delete_post', 'report_post', 'toggle_like', 'gift_post'];
 $mailActions = ['add_contact', 'get_contacts', 'get_profile', 'update_profile', 'get_profile_full',
                 'get_mails', 'delete_chat', 'rename_friend', 'get_status', 'send_mail',
                 'send_beep', 'get_beeps', 'delete_beep',
