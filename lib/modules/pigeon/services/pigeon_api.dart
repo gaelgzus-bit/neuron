@@ -18,6 +18,7 @@ class PigeonApi {
   );
   final http.Client _client;
   String? _userId;
+  String? _publicId;
   String? _dtts;
   String? _ownerName;
   PigeonFeedScope? _feedScope;
@@ -26,7 +27,11 @@ class PigeonApi {
 
   String? get userId => _userId;
 
-  Future<void> initialize(String pigeonId, {String? sessionCookie}) async {
+  Future<void> initialize(
+    String pigeonId, {
+    String? publicId,
+    String? sessionCookie,
+  }) async {
     final cleanId = pigeonId.trim();
     if (cleanId.isEmpty) {
       throw const PigeonApiException(
@@ -34,6 +39,8 @@ class PigeonApi {
       );
     }
     _userId = cleanId;
+    final cleanPublicId = publicId?.trim() ?? '';
+    _publicId = cleanPublicId.isNotEmpty ? cleanPublicId : cleanId;
     _sessionCookie = sessionCookie;
     await _refreshToken();
   }
@@ -313,6 +320,17 @@ class PigeonApi {
 
   Future<List<PigeonFeedPost>> getFeed() async {
     final response = await _get('get_feed');
+    if (response['data'] is! List) {
+      throw const PigeonApiException(
+        'O servidor não retornou a lista de publicações do feed.',
+      );
+    }
+    final serverTotal = _asInt(response['total']);
+    if (serverTotal > 0 && (response['data'] as List).isEmpty) {
+      throw const PigeonApiException(
+        'O servidor encontrou publicações, mas não enviou os dados delas.',
+      );
+    }
     final ownerName = _string(response['owner_name']);
     if (ownerName.isNotEmpty) _ownerName = ownerName;
     _updateFeedScope(response['feed_scope'] ?? response['scope']);
@@ -577,6 +595,7 @@ class PigeonApi {
       queryParameters: {
         'action': action,
         'id_pru': _requireUserId(),
+        'id_pub': _publicId ?? _requireUserId(),
         'dtts': token,
         ...query,
       },
@@ -670,7 +689,7 @@ class PigeonApi {
   }
 
   Future<void> _refreshToken() async {
-    final id = _requireUserId();
+    final id = _publicId ?? _requireUserId();
     final uri = _ttsUri.replace(
       queryParameters: {'id_pub': id, 'origin': 'pru'},
     );

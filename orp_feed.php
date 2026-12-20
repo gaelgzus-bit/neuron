@@ -208,7 +208,7 @@ if (!function_exists('pigeon_get_feed_scope')) {
 }
 
 if (!function_exists('pigeon_set_feed_scope')) {
-    function pigeon_set_feed_scope(PDO $pdo, string $idPru, string $scope): bool
+    function pigeon_set_feed_scope(PDO $pdo, string $idPru, string $scope, ?string $idPub = null): bool
     {
         $scope = strtolower(trim($scope));
         if (!in_array($scope, ['contacts', 'global'], true)) {
@@ -224,7 +224,7 @@ if (!function_exists('pigeon_set_feed_scope')) {
         );
         return $stmt->execute([
             ':id_pru' => $idPru,
-            ':id_pub' => $idPru,
+            ':id_pub' => $idPub ?? $idPru,
             ':insert_scope' => $scope,
             ':update_scope' => $scope,
         ]);
@@ -319,7 +319,7 @@ switch ($action) {
         $decodedInput = json_decode(file_get_contents('php://input'), true);
         $requestedScope = is_array($decodedInput)
             ? trim((string)($decodedInput['scope'] ?? ''))
-            : '';
+            : trim((string)($_REQUEST['scope'] ?? ''));
         if (!in_array($requestedScope, ['contacts', 'global'], true)) {
             echo json_encode([
                 'status' => 'error',
@@ -329,7 +329,7 @@ switch ($action) {
             break;
         }
         try {
-            if (!pigeon_set_feed_scope($pdo, $id_pru_str, $requestedScope)) {
+            if (!pigeon_set_feed_scope($pdo, $id_pru_str, $requestedScope, $id_pub_str)) {
                 echo json_encode([
                     'status' => 'error',
                     'code' => 'PRU_500',
@@ -357,38 +357,101 @@ switch ($action) {
         $scope = $feedScope;
         $isGlobalFeed = $scope === 'global';
         $nationNameJoin = '';
-        $nationNameExpr = "COALESCE(NULLIF(TRIM(t.name_friend), ''), f.id_pru_author)";
+        $contactJoin = '';
+        $nameFallback = 'f.id_pru_author';
+        if (
+            !$isGlobalFeed
+            && pigeon_table_has_column($pdo, 'pru_tact', 'id_pru')
+            && pigeon_table_has_column($pdo, 'pru_tact', 'id_friend')
+            && pigeon_table_has_column($pdo, 'pru_tact', 'name_friend')
+        ) {
+            $contactJoin = 'LEFT JOIN pru_tact t
+                            ON TRIM(t.id_pru) = TRIM(:my_id_tact)
+                           AND TRIM(t.id_friend) = TRIM(f.id_pru_author)';
+            $nameFallback = "COALESCE(NULLIF(TRIM(t.name_friend), ''), f.id_pru_author)";
+        }
+        $nationNameExpr = $nameFallback;
         if (
             pigeon_table_has_column($pdo, 'enx_nation', 'id_pru')
             && pigeon_table_has_column($pdo, 'enx_nation', 'name')
         ) {
             $nationNameJoin = "LEFT JOIN enx_nation nation
                                ON TRIM(nation.id_pru) = TRIM(f.id_pru_author)";
-            $nationNameExpr = "COALESCE(NULLIF(TRIM(nation.name), ''),
-                                        NULLIF(TRIM(t.name_friend), ''),
-                                        f.id_pru_author)";
+            $nationNameExpr = "COALESCE(NULLIF(TRIM(nation.name), ''), $nameFallback)";
         }
         $feedFilter = $isGlobalFeed
             ? '1 = 1'
             : '(f.id_pru_author = :my_id_filter
                 OR f.id_pru_author IN (SELECT id_friend FROM pru_tact WHERE id_pru = :my_id_sub))';
-        $posts = $db->select(
-            "SELECT f.id AS post_id, f.id_pru_author, f.content, f.media_url, f.media_type, f.likes_count, f.created_at,
+        $profilePhotoExpr = pigeon_table_has_column($pdo, 'pru_nnm', 'prof_photo')
+            ? "COALESCE(n.prof_photo, '')"
+            : "''";
+        $profileVerifiedExpr = pigeon_table_has_column($pdo, 'pru_nnm', 'prof_verified')
+            ? 'COALESCE(n.prof_verified, 0)'
+            : '0';
+        $profileJoin = ($profilePhotoExpr !== "''" || $profileVerifiedExpr !== '0')
+            ? 'LEFT JOIN pru_nnm n ON TRIM(n.id_pru) = TRIM(f.id_pru_author)'
+            : '';
+        $mediaUrlExpr = pigeon_table_has_column($pdo, 'pru_feed', 'media_url')
+            ? 'f.media_url'
+            : 'NULL';
+        $mediaTypeExpr = pigeon_table_has_column($pdo, 'pru_feed', 'media_type')
+            ? 'f.media_type'
+            : 'NULL';
+        $likesExpr = pigeon_table_has_column($pdo, 'pru_feed', 'likes_count')
+            ? 'f.likes_count'
+            : '0';
+        $likedByMeExpr = pigeon_table_has_column($pdo, 'pru_feed_likes', 'id_post')
+            && pigeon_table_has_column($pdo, 'pru_feed_likes', 'id_pru_liker')
+            ? "(SELECT COUNT(*) FROM pru_feed_likes fl WHERE fl.id_post = f.id AND fl.id_pru_liker = :my_id_like)"
+            : '0';
+        try {
+            $feedStmt = $pdo->prepare(
+            "SELECT f.id AS post_id, f.id_pru_author, f.content, $mediaUrlExpr AS media_url, $mediaTypeExpr AS media_type, $likesExpr AS likes_count, f.created_at,
                     $nationNameExpr AS author_name,
-                    COALESCE(n.prof_verified, 0) AS prof_verified,
-                    COALESCE(n.prof_photo, '') AS prof_photo,
-                    (SELECT COUNT(*) FROM pru_feed_likes fl WHERE fl.id_post = f.id AND fl.id_pru_liker = :my_id_like) AS liked_by_me
+                    $profileVerifiedExpr AS prof_verified,
+                    $profilePhotoExpr AS prof_photo,
+                    $likedByMeExpr AS liked_by_me
              FROM pru_feed f
-             LEFT JOIN pru_tact t ON TRIM(t.id_pru) = TRIM(:my_id_tact) AND TRIM(t.id_friend) = TRIM(f.id_pru_author)
-             LEFT JOIN pru_nnm n  ON TRIM(n.id_pru) = TRIM(f.id_pru_author)
+             $contactJoin
+             $profileJoin
              $nationNameJoin
              WHERE $feedFilter
-             ORDER BY f.created_at DESC LIMIT 50",
-            $isGlobalFeed
-                ? [':my_id_like' => $id_pru_str, ':my_id_tact' => $id_pru_str]
-                : [':my_id_like' => $id_pru_str, ':my_id_tact' => $id_pru_str, ':my_id_filter' => $id_pru_str, ':my_id_sub' => $id_pru_str]
+             ORDER BY f.created_at DESC LIMIT 50"
+            );
+            $feedParams = [];
+            if ($likedByMeExpr !== '0') {
+                $feedParams[':my_id_like'] = $id_pru_str;
+            }
+            if ($contactJoin !== '') {
+                $feedParams[':my_id_tact'] = $id_pru_str;
+            }
+            if (!$isGlobalFeed) {
+                $feedParams[':my_id_filter'] = $id_pru_str;
+                $feedParams[':my_id_sub'] = $id_pru_str;
+            }
+            $feedStmt->execute($feedParams);
+            $posts = $feedStmt->fetchAll(PDO::FETCH_ASSOC);
+        } catch (Throwable $e) {
+            error_log('[PigeonFeed] get_feed query failed: ' . $e->getMessage());
+            echo json_encode([
+                'status' => 'error',
+                'code' => 'PRU_500',
+                'message' => 'Não foi possível consultar as publicações.',
+            ]);
+            break;
+        }
+        try {
+            $availableFeedRows = (int)$pdo->query('SELECT COUNT(*) FROM pru_feed')->fetchColumn();
+        } catch (Throwable $e) {
+            $availableFeedRows = -1;
+            error_log('[PigeonFeed] get_feed count failed: ' . $e->getMessage());
+        }
+        error_log(
+            '[PigeonFeed] get_feed scope=' . $scope
+            . ' available=' . $availableFeedRows
+            . ' returned=' . count($posts)
         );
-        $posts = $posts ?: [];
         try {
             $posts = pigeon_attach_author_pub($pdo, $posts);
         } catch (Throwable $e) {
