@@ -446,7 +446,8 @@ switch ($action) {
         ) {
             $contactJoin = 'LEFT JOIN pru_tact t
                             ON TRIM(t.id_pru) = TRIM(:my_id_tact)
-                           AND TRIM(t.id_friend) = TRIM(f.id_pru_author)';
+                           AND TRIM(t.id_friend) COLLATE utf8mb4_unicode_ci
+                               = TRIM(f.id_pru_author) COLLATE utf8mb4_unicode_ci';
             $nameFallback = "COALESCE(NULLIF(TRIM(t.name_friend), ''), f.id_pru_author)";
         }
         $nationNameExpr = $nameFallback;
@@ -455,14 +456,18 @@ switch ($action) {
             && pigeon_table_has_column($pdo, 'enx_nation', 'name')
         ) {
             $nationNameJoin = "LEFT JOIN enx_nation nation
-                               ON TRIM(nation.id_pru) = TRIM(f.id_pru_author)";
+                               ON TRIM(nation.id_pru) COLLATE utf8mb4_unicode_ci
+                                  = TRIM(f.id_pru_author) COLLATE utf8mb4_unicode_ci";
             $nationNameExpr = "COALESCE(NULLIF(TRIM(nation.name), ''), $nameFallback)";
         }
         $feedFilter = $isGlobalFeed
             ? '1 = 1'
             : ($hasContactRelation
-                ? '(f.id_pru_author = :my_id_filter
-                    OR f.id_pru_author IN (SELECT id_friend FROM pru_tact WHERE id_pru = :my_id_sub))'
+                ? '(f.id_pru_author COLLATE utf8mb4_unicode_ci = :my_id_filter
+                    OR f.id_pru_author COLLATE utf8mb4_unicode_ci IN (
+                        SELECT id_friend COLLATE utf8mb4_unicode_ci
+                        FROM pru_tact WHERE id_pru = :my_id_sub
+                    ))'
                 : 'f.id_pru_author = :my_id_filter');
         $profilePhotoExpr = pigeon_table_has_column($pdo, 'pru_nnm', 'prof_photo')
             ? "COALESCE(n.prof_photo, '')"
@@ -471,7 +476,9 @@ switch ($action) {
             ? 'COALESCE(n.prof_verified, 0)'
             : '0';
         $profileJoin = ($profilePhotoExpr !== "''" || $profileVerifiedExpr !== '0')
-            ? 'LEFT JOIN pru_nnm n ON TRIM(n.id_pru) = TRIM(f.id_pru_author)'
+            ? 'LEFT JOIN pru_nnm n
+               ON TRIM(n.id_pru) COLLATE utf8mb4_unicode_ci
+                  = TRIM(f.id_pru_author) COLLATE utf8mb4_unicode_ci'
             : '';
         $mediaUrlExpr = pigeon_table_has_column($pdo, 'pru_feed', 'media_url')
             ? 'f.media_url'
