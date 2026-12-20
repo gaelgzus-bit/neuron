@@ -75,10 +75,9 @@ class _PigeonProfileScreenState extends State<PigeonProfileScreen> {
 
   Future<void> _setFeedScope(PigeonFeedScope scope) async {
     try {
-      await PigeonProfilePreferences.setFeedScope(scope);
+      await widget.onFeedScopeChanged(scope);
       if (!mounted) return;
       setState(() => _feedScope = scope);
-      await widget.onFeedScopeChanged(scope);
     } catch (_) {
       if (mounted) {
         setState(() => _error = 'Não foi possível salvar a opção do feed.');
