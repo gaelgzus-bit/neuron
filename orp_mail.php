@@ -81,6 +81,98 @@ function otts_incubar(PDO $pdo, string $id_pru_str, string $content, string $pre
     return $seedVoucher;
 }
 
+function pigeon_profile_public_name(PDO $pdo, string $idPru): string
+{
+    static $canLookup = null;
+    if ($canLookup === null) {
+        $check = $pdo->prepare(
+            "SELECT COUNT(*) FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'enx_nation'
+               AND COLUMN_NAME IN ('id_pru', 'name')"
+        );
+        $check->execute();
+        $canLookup = (int)$check->fetchColumn() === 2;
+    }
+    if (!$canLookup) return '';
+
+    $stmt = $pdo->prepare(
+        "SELECT TRIM(name) FROM enx_nation
+         WHERE TRIM(id_pru) = TRIM(:id_pru) LIMIT 1"
+    );
+    $stmt->execute([':id_pru' => $idPru]);
+    $name = trim((string)$stmt->fetchColumn());
+    return $name === '' ? '' : $name;
+}
+
+function pigeon_profile_badges_schema(PDO $pdo): void
+{
+    $pdo->exec(
+        "CREATE TABLE IF NOT EXISTS pru_profile_badges (
+            id_pru VARCHAR(32) NOT NULL,
+            position SMALLINT UNSIGNED NOT NULL,
+            image_pixel VARCHAR(10000) NOT NULL,
+            description VARCHAR(255) NOT NULL DEFAULT '',
+            PRIMARY KEY (id_pru, position)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    );
+    $pdo->exec(
+        "CREATE TABLE IF NOT EXISTS pru_profile_settings (
+            id_pru VARCHAR(32) NOT NULL,
+            show_badges TINYINT(1) NOT NULL DEFAULT 1,
+            PRIMARY KEY (id_pru)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    );
+}
+
+function pigeon_profile_badges(PDO $pdo, string $idPru): array
+{
+    $stmt = $pdo->prepare(
+        'SELECT image_pixel, description FROM pru_profile_badges
+         WHERE id_pru = :id_pru ORDER BY position ASC LIMIT 24'
+    );
+    $stmt->execute([':id_pru' => $idPru]);
+    return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+}
+
+function pigeon_profile_valid_image_pixel(string $pixel): bool
+{
+    $parts = explode('|', trim($pixel));
+    if (count($parts) !== 3 || !preg_match('/^P(\d{1,3})$/', $parts[0], $match)) {
+        return false;
+    }
+    $paletteSize = (int)$match[1];
+    $palette = explode(',', $parts[1]);
+    $encoded = trim($parts[2]);
+    if (
+        $paletteSize < 1
+        || $paletteSize > 256
+        || count($palette) !== $paletteSize
+        || strlen($encoded) !== 2048 && !($paletteSize <= 16 && strlen($encoded) === 1024)
+        || !preg_match('/^[0-9a-fA-F]+$/', $encoded)
+    ) {
+        return false;
+    }
+    foreach ($palette as $color) {
+        if (!preg_match('/^[0-9a-fA-F]{6}$/', $color)) return false;
+    }
+    $step = strlen($encoded) === 1024 ? 1 : 2;
+    for ($i = 0; $i < strlen($encoded); $i += $step) {
+        $index = hexdec(substr($encoded, $i, $step));
+        if ($index >= $paletteSize) return false;
+    }
+    return true;
+}
+
+function pigeon_profile_badges_visible(PDO $pdo, string $idPru): bool
+{
+    $stmt = $pdo->prepare(
+        'SELECT show_badges FROM pru_profile_settings WHERE id_pru = :id_pru LIMIT 1'
+    );
+    $stmt->execute([':id_pru' => $idPru]);
+    $visible = $stmt->fetchColumn();
+    return $visible === false || (int)$visible === 1;
+}
+
 // ── Switch de ações ───────────────────────────────────────────────────────────
 switch ($action) {
 
@@ -128,16 +220,46 @@ switch ($action) {
 
     // ── Perfil Próprio ────────────────────────────────────────────────────────
     case 'get_profile':
+        pigeon_profile_badges_schema($pdo);
         $perfil = $db->select("SELECT prof_bio, prof_photo, prof_verified FROM pru_nnm WHERE id_pru = :id_pru LIMIT 1", [':id_pru' => $id_pru_str]);
+        $dadosPerfil = !empty($perfil) ? $perfil[0] : ['prof_bio' => '', 'prof_photo' => null, 'prof_verified' => 0];
+        $dadosPerfil['name'] = pigeon_profile_public_name($pdo, $id_pru_str);
+        $dadosPerfil['badges'] = pigeon_profile_badges($pdo, $id_pru_str);
+        $dadosPerfil['show_badges'] = pigeon_profile_badges_visible($pdo, $id_pru_str) ? 1 : 0;
         echo json_encode(['status' => 'success', 'action' => 'get_profile',
-            'data' => !empty($perfil) ? $perfil[0] : ['prof_bio' => '', 'prof_photo' => null, 'prof_verified' => 0]]);
+            'data' => $dadosPerfil]);
         break;
 
     // ── Atualizar Perfil ──────────────────────────────────────────────────────
     case 'update_profile':
-        $jsonInput   = json_decode(file_get_contents('php://input'), true);
+        pigeon_profile_badges_schema($pdo);
+        $decodedInput = json_decode(file_get_contents('php://input'), true);
+        $jsonInput   = is_array($decodedInput) ? $decodedInput : [];
         $bio         = isset($jsonInput['bio']) ? trim($jsonInput['bio']) : '';
         $imageBase64 = $jsonInput['photo'] ?? null;
+        $hasShowBadges = array_key_exists('show_badges', $jsonInput);
+        $showBadges  = !empty($jsonInput['show_badges']) ? 1 : 0;
+        $hasBadges = is_array($jsonInput['badges'] ?? null);
+        $badges      = $hasBadges ? $jsonInput['badges'] : [];
+        if (count($badges) > 24) {
+            echo json_encode(['status' => 'error', 'code' => 'PRU_413', 'message' => 'O perfil aceita até 24 emblemas.']);
+            break;
+        }
+        $validBadges = [];
+        foreach ($badges as $badge) {
+            if (!is_array($badge)) continue;
+            $pixel = trim((string)($badge['image_pixel'] ?? ''));
+            if (
+                $pixel === ''
+                || strlen($pixel) > 10000
+                || !pigeon_profile_valid_image_pixel($pixel)
+            ) continue;
+            $description = trim((string)($badge['description'] ?? ''));
+            $validBadges[] = [
+                'image_pixel' => $pixel,
+                'description' => mb_substr($description, 0, 255),
+            ];
+        }
         $mediaUrl    = null;
 
         if (!empty($imageBase64) && preg_match('/^data:image\/(\w+);base64,/', $imageBase64, $type)) {
@@ -154,6 +276,7 @@ switch ($action) {
         }
 
         try {
+            $pdo->beginTransaction();
             if ($mediaUrl) {
                 $ok = $pdo->prepare("UPDATE pru_nnm SET prof_bio = :bio, prof_photo = :photo, updated_at = NOW() WHERE id_pru = :id_pru")
                           ->execute([':bio' => $bio, ':photo' => $mediaUrl, ':id_pru' => $id_pru_str]);
@@ -161,10 +284,39 @@ switch ($action) {
                 $ok = $pdo->prepare("UPDATE pru_nnm SET prof_bio = :bio, updated_at = NOW() WHERE id_pru = :id_pru")
                           ->execute([':bio' => $bio, ':id_pru' => $id_pru_str]);
             }
+            if ($hasBadges) {
+                $pdo->prepare('DELETE FROM pru_profile_badges WHERE id_pru = :id_pru')
+                    ->execute([':id_pru' => $id_pru_str]);
+                $insertBadge = $pdo->prepare(
+                    'INSERT INTO pru_profile_badges (id_pru, position, image_pixel, description)
+                     VALUES (:id_pru, :position, :image_pixel, :description)'
+                );
+                foreach ($validBadges as $position => $badge) {
+                    $insertBadge->execute([
+                        ':id_pru' => $id_pru_str,
+                        ':position' => $position,
+                        ':image_pixel' => $badge['image_pixel'],
+                        ':description' => $badge['description'],
+                    ]);
+                }
+            }
+            if ($hasShowBadges) {
+                $pdo->prepare(
+                    'INSERT INTO pru_profile_settings (id_pru, show_badges)
+                     VALUES (:id_pru, :show_badges)
+                     ON DUPLICATE KEY UPDATE show_badges = :updated_show_badges'
+                )->execute([
+                    ':id_pru' => $id_pru_str,
+                    ':show_badges' => $showBadges,
+                    ':updated_show_badges' => $showBadges,
+                ]);
+            }
+            $pdo->commit();
             echo json_encode($ok
                 ? ['status' => 'success', 'action' => 'update_profile', 'prof_photo' => $mediaUrl]
                 : ['status' => 'error', 'code' => 'PRU_500', 'message' => 'Falha ao atualizar o perfil.']);
         } catch (PDOException $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
             echo json_encode(['status' => 'error', 'code' => 'PRU_500', 'message' => 'Erro PDO: ' . $e->getMessage()]);
         }
         break;
@@ -172,12 +324,16 @@ switch ($action) {
     // ── Perfil Completo de Amigo (Modal) ──────────────────────────────────────
     case 'get_profile_full':
         if (!$id_friend_str) { echo json_encode(['status' => 'error', 'code' => 'PRU_400', 'message' => 'ID do amigo nao informado.']); exit; }
+        pigeon_profile_badges_schema($pdo);
 
         $contacto    = $db->select("SELECT name_friend FROM pru_tact WHERE id_pru = :id_pru AND id_friend = :id_friend LIMIT 1", [':id_pru' => $id_pru_str, ':id_friend' => $id_friend_str]);
         $eContacto   = !empty($contacto);
         $nomeSalvo   = ($eContacto && !empty($contacto[0]['name_friend'])) ? $contacto[0]['name_friend'] : null;
         $perfil      = $db->select("SELECT prof_bio, prof_photo, prof_verified, updated_at FROM pru_nnm WHERE id_pru = :id_friend LIMIT 1", [':id_friend' => $id_friend_str]);
         $dadosPerfil = !empty($perfil) ? $perfil[0] : ['prof_bio' => 'Sem biografia disponível.', 'prof_photo' => '', 'prof_verified' => 0, 'updated_at' => null];
+        $dadosPerfil['name'] = pigeon_profile_public_name($pdo, $id_friend_str);
+        $dadosPerfil['badges'] = pigeon_profile_badges($pdo, $id_friend_str);
+        $dadosPerfil['show_badges'] = pigeon_profile_badges_visible($pdo, $id_friend_str) ? 1 : 0;
 
         $ultimoPost = null;
         if ($eContacto) {
