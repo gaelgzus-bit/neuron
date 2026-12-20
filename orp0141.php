@@ -3,7 +3,8 @@
  * EnX OS / Pigeon — src/orp0141.php
  * Dispatcher principal. Faz bootstrap, auth e redireciona para o módulo certo.
  * Módulos:
- *   orp_mail.php  → contatos, mensagens, perfil, status, PTT
+ *   orp_mail.php  → contatos, mensagens legadas, perfil e status
+ *   orp_chat.php  → mensagens multimídia e grupos PTT
  *   orp_feed.php  → feed, likes, reports, presentes
  */
 
@@ -82,11 +83,17 @@ $mailActions = ['add_contact', 'get_contacts', 'get_profile', 'update_profile', 
                 'get_mails', 'delete_chat', 'rename_friend', 'get_status', 'send_mail',
                 'send_beep', 'get_beeps', 'delete_beep',
                 'get_pop_preference', 'set_pop_preference'];
+$chatActions = ['get_inbox', 'get_messages', 'send_message', 'list_groups', 'create_group',
+                'add_group_members', 'leave_group', 'block_group', 'send_group_ptt',
+                'next_group_ptt', 'ack_group_ptt'];
 
 if (in_array($action, $feedActions)) {
     require __DIR__ . '/orp_feed.php';
 } elseif (in_array($action, $mailActions)) {
     require __DIR__ . '/orp_mail.php';
+} elseif (in_array($action, $chatActions, true)) {
+    define('PIGEON_CHAT_DISPATCHED', true);
+    require __DIR__ . '/orp_chat.php';
 } else {
     echo json_encode(['status' => 'error', 'code' => 'PRU_404', 'message' => 'Acao nao cadastrada.']);
 }

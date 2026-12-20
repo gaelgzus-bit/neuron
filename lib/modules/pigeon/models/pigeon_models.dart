@@ -36,6 +36,8 @@ class PigeonChatMessage {
     required this.timeLabel,
     this.id,
     this.isRead = false,
+    this.type = PigeonMessageType.text,
+    this.mediaUrl,
   });
 
   final String? id;
@@ -43,7 +45,11 @@ class PigeonChatMessage {
   final bool isMine;
   final String timeLabel;
   final bool isRead;
+  final PigeonMessageType type;
+  final String? mediaUrl;
 }
+
+enum PigeonMessageType { text, ptt, image }
 
 class PigeonConversation {
   PigeonConversation({
@@ -111,4 +117,36 @@ class PigeonBeep {
 
   final int id;
   final String fileUrl;
+}
+
+class PigeonPttGroup {
+  const PigeonPttGroup({
+    required this.id,
+    required this.name,
+    required this.memberCount,
+    this.blocked = false,
+  });
+
+  final int id;
+  final String name;
+  final int memberCount;
+  final bool blocked;
+}
+
+class PigeonGroupBeep {
+  const PigeonGroupBeep({
+    required this.id,
+    required this.groupId,
+    required this.senderId,
+    required this.senderName,
+    required this.fileUrl,
+    required this.timeLabel,
+  });
+
+  final int id;
+  final int groupId;
+  final String senderId;
+  final String senderName;
+  final String fileUrl;
+  final String timeLabel;
 }

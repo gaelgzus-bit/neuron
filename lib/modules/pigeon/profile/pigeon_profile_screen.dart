@@ -175,7 +175,7 @@ class _PigeonProfileScreenState extends State<PigeonProfileScreen> {
       children: [
         Container(
           width: double.infinity,
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 54),
+          padding: const EdgeInsets.fromLTRB(10, 10, 10, 54),
           decoration: BoxDecoration(
             color: palette.card,
             border: Border.all(color: palette.border),
@@ -215,50 +215,35 @@ class _PigeonProfileScreenState extends State<PigeonProfileScreen> {
                         itemCount: visibleBadges.length,
                         gridDelegate:
                             const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 3,
-                              crossAxisSpacing: 8,
-                              mainAxisSpacing: 8,
-                              childAspectRatio: 0.75,
+                              crossAxisCount: 4,
+                              crossAxisSpacing: 4,
+                              mainAxisSpacing: 4,
+                              childAspectRatio: 0.95,
                             ),
                         itemBuilder: (context, index) {
                           final badge = visibleBadges[index];
-                          return Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: palette.input,
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: palette.border),
-                            ),
+                          return Tooltip(
+                            message: badge.description,
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                SizedBox(
-                                  width: 42,
-                                  height: 42,
-                                  child: PixelImage(
-                                    imagePixel: badge.imagePixel,
-                                  ),
-                                ),
-                                const SizedBox(height: 5),
-                                Text(
-                                  badge.displayName,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: palette.textPrimary,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
+                                Expanded(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(2),
+                                    child: PixelImage(
+                                      imagePixel: badge.imagePixel,
+                                    ),
                                   ),
                                 ),
                                 if (badge.description.isNotEmpty)
                                   Text(
                                     badge.description,
-                                    maxLines: 2,
+                                    maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     textAlign: TextAlign.center,
                                     style: TextStyle(
                                       color: palette.textSecondary,
-                                      fontSize: 9,
+                                      fontSize: 8,
                                     ),
                                   ),
                               ],
@@ -269,7 +254,17 @@ class _PigeonProfileScreenState extends State<PigeonProfileScreen> {
                   ],
                 ),
         ),
-        Positioned(left: 16, bottom: 0, child: _avatar(palette)),
+        Positioned(
+          bottom: 0,
+          left: 0,
+          right: 0,
+          child: Center(
+            child: Transform.translate(
+              offset: const Offset(0, 48),
+              child: _avatar(palette),
+            ),
+          ),
+        ),
       ],
     );
   }

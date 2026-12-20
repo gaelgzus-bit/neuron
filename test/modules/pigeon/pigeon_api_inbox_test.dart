@@ -15,29 +15,28 @@ void main() {
   test('shows time today and relative day for older inbox messages', () async {
     final now = DateTime.now();
     final yesterday = now.subtract(const Duration(days: 1));
-    final api = PigeonApi(
-      client: _PigeonApiClient({
-        'get_mails': {
-          'status': 'success',
-          'data': [
-            {
-              'id_mail': '2',
-              'id_pru_from': 'contact-today',
-              'id_pru_to': 'me',
-              'content': 'Hoje',
-              'created_at': mysqlDate(now),
-            },
-            {
-              'id_mail': '1',
-              'id_pru_from': 'contact-yesterday',
-              'id_pru_to': 'me',
-              'content': 'Ontem',
-              'created_at': mysqlDate(yesterday),
-            },
-          ],
-        },
-      }),
-    );
+    final client = _PigeonApiClient({
+      'get_inbox': {
+        'status': 'success',
+        'data': [
+          {
+            'id_mail': '2',
+            'id_pru_from': 'contact-today',
+            'id_pru_to': 'me',
+            'content': 'Hoje',
+            'created_at': mysqlDate(now),
+          },
+          {
+            'id_mail': '1',
+            'id_pru_from': 'contact-yesterday',
+            'id_pru_to': 'me',
+            'content': 'Ontem',
+            'created_at': mysqlDate(yesterday),
+          },
+        ],
+      },
+    });
+    final api = PigeonApi(client: client);
     addTearDown(api.dispose);
     await api.initialize('me');
 
@@ -48,6 +47,7 @@ void main() {
           '${now.minute.toString().padLeft(2, '0')}',
       'há 1d',
     ]);
+    expect(client.lastPath, '/src/orp0141.php');
   });
 
   test('uses the Pigeon status endpoint for contact profile details', () async {
@@ -82,7 +82,7 @@ void main() {
     ).subtract(const Duration(minutes: 3));
     final api = PigeonApi(
       client: _PigeonApiClient({
-        'get_mails': {
+        'get_messages': {
           'status': 'success',
           'data': [
             {
@@ -102,6 +102,79 @@ void main() {
     final messages = await api.getMessages('contact');
 
     expect(messages.single.timeLabel, 'há 3 minutos');
+  });
+
+  test('parses image and PTT message types and media URLs', () async {
+    final api = PigeonApi(
+      client: _PigeonApiClient({
+        'get_messages': {
+          'status': 'success',
+          'data': [
+            {
+              'id_mail': '10',
+              'id_pru_from': 'me',
+              'id_pru_to': 'contact',
+              'content': '',
+              'type_mail': 'image',
+              'media_url': '/assets/global/chat_image.png',
+              'created_at': DateTime.now().toIso8601String(),
+            },
+            {
+              'id_mail': '11',
+              'id_pru_from': 'contact',
+              'id_pru_to': 'me',
+              'content': '',
+              'type_mail': 'ptt',
+              'media_url': '/assets/sounds/talkie/chat_audio.m4a',
+              'created_at': DateTime.now().toIso8601String(),
+            },
+          ],
+        },
+      }),
+    );
+    addTearDown(api.dispose);
+    await api.initialize('me');
+
+    final messages = await api.getMessages('contact');
+
+    expect(messages.map((message) => message.type), [
+      PigeonMessageType.image,
+      PigeonMessageType.ptt,
+    ]);
+    expect(
+      messages.first.mediaUrl,
+      'https://pigeon.enxos.online/assets/global/chat_image.png',
+    );
+    expect(
+      messages.last.mediaUrl,
+      'https://pigeon.enxos.online/assets/sounds/talkie/chat_audio.m4a',
+    );
+  });
+
+  test('loads queued group PTTs through the existing dispatcher route', () async {
+    final client = _PigeonApiClient({
+      'next_group_ptt': {
+        'status': 'success',
+        'data': {
+          'id': 42,
+          'group_id': 7,
+          'id_pru_from': 'contact',
+          'sender_name': 'Contato',
+          'file_url': '/assets/sounds/talkie/group_ptt.m4a',
+          'created_at': DateTime.now().toIso8601String(),
+        },
+      },
+    });
+    final api = PigeonApi(client: client);
+    addTearDown(api.dispose);
+    await api.initialize('me');
+
+    final beep = await api.getNextGroupPtt(7);
+
+    expect(beep?.id, 42);
+    expect(beep?.groupId, 7);
+    expect(beep?.senderName, 'Contato');
+    expect(client.lastPath, '/src/orp0141.php');
   });
 
   test('requests the global feed and reads the public profile name', () async {
@@ -153,10 +226,12 @@ class _PigeonApiClient extends http.BaseClient {
   final Map<String, Map<String, dynamic>> responses;
   Map<String, dynamic>? lastPostBody;
   String? lastFeedScope;
+  String? lastPath;
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     final action = request.url.queryParameters['action'];
+    lastPath = request.url.path;
     if (action == 'get_feed') {
       lastFeedScope = request.url.queryParameters['scope'];
     }

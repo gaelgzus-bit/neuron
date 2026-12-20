@@ -19,7 +19,6 @@ import 'models/pigeon_models.dart';
 import 'profile/pigeon_contact_profile_sheet.dart';
 import 'profile/pigeon_profile_screen.dart';
 import 'services/pigeon_api.dart';
-import 'services/pigeon_audio_platform.dart';
 import 'services/pigeon_notification_sound.dart';
 import 'services/pigeon_profile_preferences.dart';
 import 'tabs/contacts_tab.dart';
@@ -242,8 +241,13 @@ class _PigeonScreenState extends State<PigeonScreen>
       conversation.unreadCount = 0;
       if (messages.isNotEmpty) {
         final latest = messages.last;
+        final preview = switch (latest.type) {
+          PigeonMessageType.ptt => 'PTT enviado',
+          PigeonMessageType.image => 'Imagem',
+          PigeonMessageType.text => latest.body,
+        };
         conversation
-          ..lastMessage = latest.isMine ? 'Você: ${latest.body}' : latest.body
+          ..lastMessage = latest.isMine ? 'Você: $preview' : preview
           ..timeLabel = latest.timeLabel
           ..latestMessageId = latest.id
           ..latestMessageIsMine = latest.isMine;
@@ -350,6 +354,32 @@ class _PigeonScreenState extends State<PigeonScreen>
       _conversations.insert(0, conversation);
     });
     unawaited(_refreshSentMessages(conversation));
+  }
+
+  Future<void> _sendImageMessage(String imageDataUri) async {
+    final api = _api;
+    final conversation = _activeChat;
+    if (api == null || conversation == null) {
+      throw const PigeonApiException('A conversa não está disponível.');
+    }
+    await api.sendImageMessage(
+      to: conversation.profile.id,
+      imageDataUri: imageDataUri,
+    );
+    await _loadChatMessages(conversation);
+  }
+
+  Future<void> _sendPttMessage(String filePath) async {
+    final api = _api;
+    final conversation = _activeChat;
+    if (api == null || conversation == null) {
+      throw const PigeonApiException('A conversa não está disponível.');
+    }
+    await api.sendPttMessage(
+      to: conversation.profile.id,
+      filePath: filePath,
+    );
+    await _loadChatMessages(conversation);
   }
 
   Future<void> _refreshSentMessages(PigeonConversation conversation) async {
@@ -968,11 +998,31 @@ class _PigeonScreenState extends State<PigeonScreen>
     _showMessage('Denúncia enviada.');
   }
 
-  Future<void> _sendAudio(PigeonProfile contact, String path) async {
-    final api = _api;
-    if (api == null) throw const PigeonApiException('Sessão Pigeon encerrada.');
-    await api.sendBeep(recipientId: contact.id, filePath: path);
-  }
+  Future<List<PigeonPttGroup>> _loadPttGroups() => _requireApi().getPttGroups();
+
+  Future<void> _createPttGroup(String name, List<String> memberIds) =>
+      _requireApi().createPttGroup(name: name, memberIds: memberIds);
+
+  Future<void> _addPttMembers(int groupId, List<String> memberIds) =>
+      _requireApi().addPttGroupMembers(
+        groupId: groupId,
+        memberIds: memberIds,
+      );
+
+  Future<void> _leavePttGroup(int groupId) =>
+      _requireApi().leavePttGroup(groupId);
+
+  Future<void> _blockPttGroup(int groupId, bool blocked) =>
+      _requireApi().blockPttGroup(groupId, blocked);
+
+  Future<void> _sendGroupPtt(int groupId, String filePath) =>
+      _requireApi().sendGroupPtt(groupId: groupId, filePath: filePath);
+
+  Future<PigeonGroupBeep?> _getNextGroupPtt(int groupId) =>
+      _requireApi().getNextGroupPtt(groupId);
+
+  Future<void> _acknowledgeGroupPtt(int groupId, int beepId) =>
+      _requireApi().acknowledgeGroupPtt(groupId: groupId, beepId: beepId);
 
   void _showMessage(String message) {
     if (!mounted) return;
@@ -1086,6 +1136,8 @@ class _PigeonScreenState extends State<PigeonScreen>
               onBack: () => setState(() => _activeChat = null),
               onProfileTap: _showContactProfile,
               onSendMessage: _sendMessage,
+              onSendImage: _sendImageMessage,
+              onSendPtt: _sendPttMessage,
               onRenameContact: _renameContact,
               onDeleteConversation: _deleteConversation,
             )
@@ -1145,10 +1197,14 @@ class _PigeonScreenState extends State<PigeonScreen>
                             primary: _primary,
                             palette: palette,
                             active: _hasLoadedData,
-                            onSendAudio: _sendAudio,
-                            onGetNextBeep: () => _requireApi().getNextBeep(),
-                            onPlayBeep: PigeonAudioPlatform.play,
-                            onDeleteBeep: (id) => _requireApi().deleteBeep(id),
+                            onLoadGroups: _loadPttGroups,
+                            onCreateGroup: _createPttGroup,
+                            onAddMembers: _addPttMembers,
+                            onLeaveGroup: _leavePttGroup,
+                            onBlockGroup: _blockPttGroup,
+                            onSendPtt: _sendGroupPtt,
+                            onGetNextPtt: _getNextGroupPtt,
+                            onAcknowledgePtt: _acknowledgeGroupPtt,
                           ),
                         ],
                       ),

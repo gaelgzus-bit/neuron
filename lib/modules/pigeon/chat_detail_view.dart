@@ -1,7 +1,11 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../../core/enxos/enxos_theme.dart';
 import 'models/pigeon_models.dart';
+import 'services/pigeon_audio_platform.dart';
+import 'services/pigeon_image_picker.dart';
 import 'widgets/pigeon_avatar.dart';
 import 'widgets/verified_badge.dart';
 
@@ -13,6 +17,8 @@ class ChatDetailView extends StatefulWidget {
     required this.onBack,
     required this.onProfileTap,
     required this.onSendMessage,
+    required this.onSendImage,
+    required this.onSendPtt,
     required this.onRenameContact,
     required this.onDeleteConversation,
     super.key,
@@ -24,6 +30,8 @@ class ChatDetailView extends StatefulWidget {
   final VoidCallback onBack;
   final ValueChanged<PigeonProfile> onProfileTap;
   final Future<void> Function(String body) onSendMessage;
+  final Future<void> Function(String imageDataUri) onSendImage;
+  final Future<void> Function(String filePath) onSendPtt;
   final Future<void> Function(String name) onRenameContact;
   final Future<void> Function() onDeleteConversation;
 
@@ -35,6 +43,93 @@ class _ChatDetailViewState extends State<ChatDetailView> {
   final TextEditingController _messageController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   bool _sending = false;
+  bool _recording = false;
+  bool _startingRecording = false;
+  bool _stopAfterStart = false;
+  int _lastRenderedMessageCount = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToLatest());
+  }
+
+  void _scrollToLatest() {
+    if (!_scrollController.hasClients) return;
+    _scrollController.jumpTo(_scrollController.position.maxScrollExtent);
+  }
+
+  Future<void> _pickAndSendImage() async {
+    try {
+      final image = await pickPigeonImage();
+      if (image == null || !mounted) return;
+      await widget.onSendImage(image.dataUri);
+      if (mounted) _scrollToLatest();
+    } on PigeonImageException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error.message)),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Não foi possível enviar a imagem: $error')),
+        );
+      }
+    }
+  }
+
+  Future<void> _startPtt() async {
+    if (_sending || _startingRecording || _recording) return;
+    _startingRecording = true;
+    _stopAfterStart = false;
+    try {
+      await PigeonAudioPlatform.startRecording();
+      _startingRecording = false;
+      _recording = true;
+      if (!mounted || _stopAfterStart) {
+        await _finishPtt();
+        return;
+      }
+      setState(() {});
+    } catch (error) {
+      _startingRecording = false;
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Não foi possível iniciar o PTT: $error')),
+        );
+      }
+    }
+  }
+
+  Future<void> _stopPtt() async {
+    if (_startingRecording) {
+      _stopAfterStart = true;
+      return;
+    }
+    if (!_recording) return;
+    await _finishPtt();
+  }
+
+  Future<void> _finishPtt() async {
+    if (!_recording) return;
+    _recording = false;
+    try {
+      final path = await PigeonAudioPlatform.stopRecording();
+      await widget.onSendPtt(path);
+      await File(path).delete().catchError((_) => File(path));
+      if (mounted) _scrollToLatest();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Não foi possível enviar o PTT: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() {});
+    }
+  }
 
   Color get _chatBackground => Theme.of(context).brightness == Brightness.dark
       ? const Color(0xFF0B141A)
@@ -167,6 +262,11 @@ class _ChatDetailViewState extends State<ChatDetailView> {
   @override
   Widget build(BuildContext context) {
     final profile = widget.conversation.profile;
+    final messageCount = widget.conversation.messages.length;
+    if (messageCount != _lastRenderedMessageCount) {
+      _lastRenderedMessageCount = messageCount;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToLatest());
+    }
     return Column(
       children: [
         // Cabeçalho ajustado com menor padding vertical para reduzir a altura
@@ -328,6 +428,29 @@ class _ChatDetailViewState extends State<ChatDetailView> {
                   ),
                 ),
               ),
+              const SizedBox(width: 4),
+              IconButton(
+                tooltip: 'Enviar imagem',
+                visualDensity: VisualDensity.compact,
+                onPressed: _sending ? null : _pickAndSendImage,
+                icon: Icon(
+                  Icons.image_outlined,
+                  color: widget.palette.textSecondary,
+                ),
+              ),
+              GestureDetector(
+                onLongPressStart: (_) => _startPtt(),
+                onLongPressEnd: (_) => _stopPtt(),
+                onLongPressCancel: _stopPtt,
+                child: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Icon(
+                    _recording ? Icons.mic : Icons.mic_none,
+                    color: _recording ? Colors.red : widget.palette.textSecondary,
+                    size: 20,
+                  ),
+                ),
+              ),
               const SizedBox(width: 6),
               Material(
                 color: widget.primary,
@@ -347,6 +470,7 @@ class _ChatDetailViewState extends State<ChatDetailView> {
       ],
     );
   }
+
 }
 
 class _MessageBubble extends StatelessWidget {
@@ -394,8 +518,48 @@ class _MessageBubble extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.end,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Flexible(
-              child: Text(
+            if (message.type == PigeonMessageType.image &&
+                message.mediaUrl != null)
+              ClipRRect(
+                borderRadius: BorderRadius.circular(7),
+                child: Image.network(
+                  message.mediaUrl!,
+                  width: 220,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => const SizedBox(
+                    width: 180,
+                    height: 100,
+                    child: Center(child: Icon(Icons.broken_image_outlined)),
+                  ),
+                ),
+              )
+            else if (message.type == PigeonMessageType.ptt)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                    padding: EdgeInsets.zero,
+                    onPressed: message.mediaUrl == null
+                        ? null
+                        : () => PigeonAudioPlatform.play(message.mediaUrl!),
+                    icon: Icon(
+                      Icons.play_circle_fill,
+                      color: palette.textPrimary,
+                      size: 26,
+                    ),
+                  ),
+                  Text(
+                    'PTT enviado',
+                    style: TextStyle(
+                      color: palette.textPrimary,
+                      fontSize: 12.5,
+                    ),
+                  ),
+                ],
+              )
+            else
+              Text(
                 message.body,
                 style: TextStyle(
                   color: palette.textPrimary,
@@ -403,7 +567,6 @@ class _MessageBubble extends StatelessWidget {
                   height: 1.3,
                 ),
               ),
-            ),
             const SizedBox(height: 2),
             Row(
               mainAxisSize: MainAxisSize.min,

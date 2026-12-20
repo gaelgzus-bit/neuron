@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
@@ -14,7 +15,6 @@ class PigeonApi {
   static final Uri _apiUri = Uri.parse(
     'https://pigeon.enxos.online/src/orp0141.php',
   );
-
   final http.Client _client;
   String? _userId;
   String? _dtts;
@@ -42,7 +42,7 @@ class PigeonApi {
   }
 
   Future<List<PigeonConversation>> getInbox() async {
-    final response = await _get('get_mails');
+    final response = await _chatGet('get_inbox');
     final rows = _rows(response);
     final byContact = <String, PigeonConversation>{};
     final unreadByContact = <String, int>{};
@@ -74,12 +74,18 @@ class PigeonApi {
       );
       final fromMe = sender == userId;
       final content = _string(row['content']);
+      final type = _string(row['type_mail']).toLowerCase();
+      final preview = switch (type) {
+        'ptt' => 'PTT enviado',
+        'image' => 'Imagem',
+        _ => content,
+      };
       byContact[contactId] =
           PigeonConversation(
               profile: profile,
-              lastMessage: fromMe && content.isNotEmpty
-                  ? 'Você: $content'
-                  : content,
+              lastMessage: fromMe && preview.isNotEmpty
+                  ? 'Você: $preview'
+                  : preview,
               timeLabel: _conversationTimeLabel(row['created_at']),
             )
             ..latestMessageId = _string(row['id_mail'])
@@ -193,12 +199,20 @@ class PigeonApi {
   }
 
   Future<List<PigeonChatMessage>> getMessages(String contactId) async {
-    final response = await _get('get_mails', query: {'id_friend': contactId});
+    final response = await _chatGet(
+      'get_messages',
+      query: {'id_friend': contactId},
+    );
     final userId = _requireUserId();
     return _rows(response)
         .map((row) {
           final senderId = _string(row['id_pru_from']);
           final viewedTo = _string(row['viewed_to']);
+          final type = switch (_string(row['type_mail']).toLowerCase()) {
+            'ptt' => PigeonMessageType.ptt,
+            'image' => PigeonMessageType.image,
+            _ => PigeonMessageType.text,
+          };
           return PigeonChatMessage(
             id: _string(row['id_mail']),
             body: _string(row['content']),
@@ -208,6 +222,8 @@ class PigeonApi {
                 senderId == userId &&
                 viewedTo.isNotEmpty &&
                 viewedTo != '0000-00-00 00:00:00',
+            type: type,
+            mediaUrl: _assetUrl(_string(row['media_url'])),
           );
         })
         .toList(growable: false);
@@ -217,7 +233,51 @@ class PigeonApi {
     required String to,
     required String content,
   }) async {
-    await _post('send_mail', {'id_to': to, 'content': content.trim()});
+    await _chatPost('send_message', {
+      'id_to': to,
+      'type_mail': 'text',
+      'content': content.trim(),
+    });
+  }
+
+  Future<void> sendImageMessage({
+    required String to,
+    required String imageDataUri,
+  }) async {
+    await _chatPost('send_message', {
+      'id_to': to,
+      'type_mail': 'image',
+      'content': '',
+      'image': imageDataUri,
+    });
+  }
+
+  Future<void> sendPttMessage({
+    required String to,
+    required String filePath,
+  }) async {
+    final file = File(filePath);
+    final bytes = await file.readAsBytes();
+    if (bytes.isEmpty || bytes.length > 5 * 1024 * 1024) {
+      throw const PigeonApiException('O áudio deve ter até 5 MB.');
+    }
+    await _chatPost('send_message', {
+      'id_to': to,
+      'type_mail': 'ptt',
+      'content': '',
+      'audio': base64Encode(bytes),
+      'audio_mime': _audioMimeType(filePath),
+    });
+  }
+
+  String _audioMimeType(String path) {
+    final extension = path.split('.').last.toLowerCase();
+    return switch (extension) {
+      'm4a' || 'mp4' => 'audio/mp4',
+      'aac' => 'audio/aac',
+      'wav' => 'audio/wav',
+      _ => 'audio/webm',
+    };
   }
 
   String? get ownerName => _ownerName;
@@ -364,6 +424,97 @@ class PigeonApi {
     await _post('delete_beep', {}, query: {'id_beep': '$beepId'});
   }
 
+  Future<List<PigeonPttGroup>> getPttGroups() async {
+    final response = await _chatGet('list_groups');
+    return _rows(response)
+        .map(
+          (row) => PigeonPttGroup(
+            id: _asInt(row['id']),
+            name: _string(row['name']),
+            memberCount: _asInt(row['member_count']),
+            blocked: _asInt(row['blocked']) == 1,
+          ),
+        )
+        .where((group) => group.id > 0)
+        .toList(growable: false);
+  }
+
+  Future<void> createPttGroup({
+    required String name,
+    required List<String> memberIds,
+  }) async {
+    await _chatPost('create_group', {
+      'name': name.trim(),
+      'members': memberIds,
+    });
+  }
+
+  Future<void> addPttGroupMembers({
+    required int groupId,
+    required List<String> memberIds,
+  }) async {
+    await _chatPost('add_group_members', {
+      'group_id': groupId,
+      'members': memberIds,
+    });
+  }
+
+  Future<void> leavePttGroup(int groupId) async {
+    await _chatPost('leave_group', {'group_id': groupId});
+  }
+
+  Future<void> blockPttGroup(int groupId, bool blocked) async {
+    await _chatPost('block_group', {
+      'group_id': groupId,
+      'blocked': blocked,
+    });
+  }
+
+  Future<void> sendGroupPtt({
+    required int groupId,
+    required String filePath,
+  }) async {
+    final bytes = await File(filePath).readAsBytes();
+    if (bytes.isEmpty || bytes.length > 5 * 1024 * 1024) {
+      throw const PigeonApiException('O áudio deve ter até 5 MB.');
+    }
+    await _chatPost('send_group_ptt', {
+      'group_id': groupId,
+      'audio': base64Encode(bytes),
+      'audio_mime': _audioMimeType(filePath),
+    });
+  }
+
+  Future<PigeonGroupBeep?> getNextGroupPtt(int groupId) async {
+    final response = await _chatGet(
+      'next_group_ptt',
+      query: {'group_id': '$groupId'},
+    );
+    final data = _map(response['data']);
+    if (data.isEmpty) return null;
+    final id = _asInt(data['id']);
+    final fileUrl = _assetUrl(_string(data['file_url']));
+    if (id <= 0 || fileUrl == null) return null;
+    return PigeonGroupBeep(
+      id: id,
+      groupId: _asInt(data['group_id']),
+      senderId: _string(data['id_pru_from']),
+      senderName: _string(data['sender_name']),
+      fileUrl: fileUrl,
+      timeLabel: _relativeTime(data['created_at']),
+    );
+  }
+
+  Future<void> acknowledgeGroupPtt({
+    required int groupId,
+    required int beepId,
+  }) async {
+    await _chatPost('ack_group_ptt', {
+      'group_id': groupId,
+      'beep_id': beepId,
+    });
+  }
+
   Future<Uri> _authorizedUri(
     String action, {
     Map<String, String> query = const {},
@@ -416,6 +567,35 @@ class PigeonApi {
             body: jsonEncode(body),
           )
           .timeout(const Duration(seconds: 20)),
+    );
+  }
+
+  Future<Map<String, dynamic>> _chatGet(
+    String action, {
+    Map<String, String> query = const {},
+  }) async {
+    return _authorizedRequest(
+      action,
+      query: query,
+      request: (uri) => _client
+          .get(uri, headers: _requestHeaders)
+          .timeout(const Duration(seconds: 20)),
+    );
+  }
+
+  Future<Map<String, dynamic>> _chatPost(
+    String action,
+    Map<String, dynamic> body,
+  ) async {
+    return _authorizedRequest(
+      action,
+      request: (uri) => _client
+          .post(
+            uri,
+            headers: {..._requestHeaders, 'Content-Type': 'application/json'},
+            body: jsonEncode(body),
+          )
+          .timeout(const Duration(seconds: 30)),
     );
   }
 
