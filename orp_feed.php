@@ -12,6 +12,11 @@
  *   source=inventory → o obj.ah já foi transferido no ActionHash
  * Este módulo só grava a imagepixel pública no post.
  * id_pru_from fica na tabela e não volta no get_feed.
+ *
+ * get_feed devolve em cada post, além de id_pru_author, o id_pub do autor
+ * (id_pub_author, com alias id_pub_autor): é o destino de 12 caracteres que o
+ * app precisa para transferir o obj.ah no ActionHash. pru_feed só guarda o
+ * id_pru; o id_pub é resolvido por fallback (veja pigeon_attach_author_pub).
  */
 
 if (!function_exists('otts_incubar')) {
@@ -119,129 +124,105 @@ if (!function_exists('pigeon_attach_gifts')) {
 }
 
 if (!function_exists('pigeon_table_has_column')) {
+    /** A coluna existe? (cache por requisição; falha de consulta = false) */
     function pigeon_table_has_column(PDO $pdo, string $table, string $column): bool
     {
         static $cache = [];
         $key = $table . '.' . $column;
-        if (array_key_exists($key, $cache)) {
+        if (isset($cache[$key])) {
             return $cache[$key];
         }
-
         try {
             $stmt = $pdo->prepare(
                 "SELECT COUNT(*) FROM information_schema.COLUMNS
-                 WHERE TABLE_SCHEMA = DATABASE()
-                   AND TABLE_NAME = :table_name
-                   AND COLUMN_NAME = :column_name"
+                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :t AND COLUMN_NAME = :c"
             );
-            $stmt->execute([
-                ':table_name' => $table,
-                ':column_name' => $column,
-            ]);
-            $exists = (int) $stmt->fetchColumn() > 0;
-            return $cache[$key] = $exists;
+            $stmt->execute([':t' => $table, ':c' => $column]);
+            return $cache[$key] = ((int) $stmt->fetchColumn() > 0);
         } catch (Throwable $e) {
-            error_log('[PigeonAuthor] column lookup: ' . $e->getMessage());
             return $cache[$key] = false;
         }
     }
 }
 
 if (!function_exists('pigeon_attach_author_pub')) {
+    /**
+     * pru_feed só tem id_pru_author. O app precisa do id_pub do autor (12
+     * caracteres) para presentear/transferir o obj.ah. Resolve por fallback, na
+     * ordem, e só consulta quem ainda não foi resolvido:
+     *   1) pru_nnm.id_pub        (se a coluna existir)
+     *   2) enx_nation.id_pub     via enx_nation.id_pru (se a coluna existir)
+     *   3) enx_nation.id_pub     quando o próprio id_pru já é um id_pub
+     *   4) o id_pru, se tiver 12 caracteres (mesma convenção do pigeon_track_route)
+     * Cada post ganha id_pub_author (+ alias id_pub_autor) e id_pub_source, que
+     * diz qual fallback respondeu ('' = não resolvido).
+     */
     function pigeon_attach_author_pub(PDO $pdo, array $posts): array
     {
-        if (empty($posts)) {
-            return $posts;
-        }
+        if (empty($posts)) return $posts;
 
         $authors = [];
         foreach ($posts as $post) {
-            $author = trim((string) ($post['id_pru_author'] ?? ''));
-            if ($author !== '') {
-                $authors[$author] = true;
-            }
+            $a = trim((string) ($post['id_pru_author'] ?? ''));
+            if ($a !== '') $authors[$a] = true;
         }
-        $authors = array_map('strval', array_keys($authors));
-        if (empty($authors)) {
-            return $posts;
-        }
+        $authors = array_map('strval', array_keys($authors)); // chave numérica vira int
+        if (empty($authors)) return $posts;
 
-        $idPubByAuthor = [];
-        $sourceByAuthor = [];
-        $lookup = static function (
-            string $source,
-            string $sqlTemplate
-        ) use ($pdo, $authors, &$idPubByAuthor, &$sourceByAuthor): void {
-            $pending = array_values(array_filter(
-                $authors,
-                static fn(string $author): bool => !isset($idPubByAuthor[$author])
-            ));
+        $map = [];    // id_pru => id_pub
+        $source = []; // id_pru => origem
+
+        $lookup = static function (string $label, string $sqlTpl) use ($pdo, $authors, &$map, &$source): void {
+            $pending = array_values(array_filter($authors, static fn($a) => !isset($map[$a])));
+            if (empty($pending)) return;
             foreach (array_chunk($pending, 200) as $chunk) {
-                $placeholders = implode(',', array_fill(0, count($chunk), '?'));
+                $in = implode(',', array_fill(0, count($chunk), '?'));
                 try {
-                    $stmt = $pdo->prepare(
-                        str_replace('{IN}', $placeholders, $sqlTemplate)
-                    );
+                    $stmt = $pdo->prepare(str_replace('{IN}', $in, $sqlTpl));
                     $stmt->execute($chunk);
-                    while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-                        $author = (string) ($row['k'] ?? '');
-                        $idPub = trim((string) ($row['v'] ?? ''));
-                        if ($author !== '' && $idPub !== '' &&
-                            !isset($idPubByAuthor[$author])) {
-                            $idPubByAuthor[$author] = $idPub;
-                            $sourceByAuthor[$author] = $source;
+                    while ($r = $stmt->fetch(PDO::FETCH_ASSOC)) {
+                        $k = (string) $r['k'];
+                        $v = trim((string) $r['v']);
+                        if ($v !== '' && !isset($map[$k])) {
+                            $map[$k] = $v;
+                            $source[$k] = $label;
                         }
                     }
                 } catch (Throwable $e) {
-                    error_log('[PigeonAuthor] ' . $source . ': ' . $e->getMessage());
+                    error_log('[PigeonAuthor] ' . $label . ': ' . $e->getMessage());
                 }
             }
         };
 
         if (pigeon_table_has_column($pdo, 'pru_nnm', 'id_pub')) {
-            $lookup(
-                'pru_nnm',
-                "SELECT TRIM(id_pru) AS k, TRIM(id_pub) AS v
-                 FROM pru_nnm
-                 WHERE TRIM(id_pru) IN ({IN})
-                   AND id_pub IS NOT NULL AND TRIM(id_pub) <> ''"
-            );
+            $lookup('pru_nnm',
+                "SELECT TRIM(id_pru) AS k, TRIM(id_pub) AS v FROM pru_nnm
+                 WHERE TRIM(id_pru) IN ({IN}) AND id_pub IS NOT NULL AND TRIM(id_pub) <> ''");
         }
-        if (pigeon_table_has_column($pdo, 'enx_nation', 'id_pru') &&
-            pigeon_table_has_column($pdo, 'enx_nation', 'id_pub')) {
-            $lookup(
-                'enx_nation',
-                "SELECT TRIM(id_pru) AS k, TRIM(id_pub) AS v
-                 FROM enx_nation
-                 WHERE TRIM(id_pru) IN ({IN})
-                   AND id_pub IS NOT NULL AND TRIM(id_pub) <> ''"
-            );
+        if (pigeon_table_has_column($pdo, 'enx_nation', 'id_pru')) {
+            $lookup('enx_nation',
+                "SELECT TRIM(id_pru) AS k, TRIM(id_pub) AS v FROM enx_nation
+                 WHERE TRIM(id_pru) IN ({IN}) AND id_pub IS NOT NULL AND TRIM(id_pub) <> ''");
         }
-        if (pigeon_table_has_column($pdo, 'enx_nation', 'id_pub')) {
-            $lookup(
-                'enx_nation_pub',
-                "SELECT TRIM(id_pub) AS k, TRIM(id_pub) AS v
-                 FROM enx_nation
-                 WHERE TRIM(id_pub) IN ({IN})"
-            );
-        }
+        $lookup('enx_nation_pub',
+            "SELECT TRIM(id_pub) AS k, TRIM(id_pub) AS v FROM enx_nation
+             WHERE TRIM(id_pub) IN ({IN})");
 
-        foreach ($authors as $author) {
-            if (!isset($idPubByAuthor[$author]) && strlen($author) === 12) {
-                $idPubByAuthor[$author] = $author;
-                $sourceByAuthor[$author] = 'id_pru';
+        foreach ($authors as $a) {
+            if (!isset($map[$a]) && strlen($a) === 12) {
+                $map[$a] = $a;
+                $source[$a] = 'id_pru';
             }
         }
 
         foreach ($posts as &$post) {
-            $author = trim((string) ($post['id_pru_author'] ?? ''));
-            $idPub = $idPubByAuthor[$author] ?? '';
-            $post['id_pub_author'] = $idPub;
-            $post['id_pub_autor'] = $idPub;
-            $post['id_pub_source'] = $sourceByAuthor[$author] ?? '';
+            $a = trim((string) ($post['id_pru_author'] ?? ''));
+            $pub = $map[$a] ?? '';
+            $post['id_pub_author'] = $pub;
+            $post['id_pub_autor']  = $pub; // alias (grafia que o app pode estar lendo)
+            $post['id_pub_source'] = $source[$a] ?? '';
         }
         unset($post);
-
         return $posts;
     }
 }
@@ -249,48 +230,25 @@ if (!function_exists('pigeon_attach_author_pub')) {
 switch ($action) {
 
     case 'get_feed':
-        $globalFeed = ($_REQUEST['scope'] ?? 'contacts') === 'global';
-        $hasNationName = pigeon_table_has_column($pdo, 'enx_nation', 'name');
-        $hasNationPru = pigeon_table_has_column($pdo, 'enx_nation', 'id_pru');
-        $authorName = $hasNationName && $hasNationPru
-            ? "COALESCE(NULLIF((SELECT e.name FROM enx_nation e WHERE TRIM(e.id_pru) = TRIM(f.id_pru_author) LIMIT 1), ''), NULLIF(t.name_friend, ''), f.id_pru_author)"
-            : "COALESCE(NULLIF(t.name_friend, ''), f.id_pru_author)";
-        $feedFilter = $globalFeed
-            ? ''
-            : 'WHERE f.id_pru_author = :my_id_filter
-                   OR f.id_pru_author IN (SELECT id_friend FROM pru_tact WHERE id_pru = :my_id_sub)';
-        $params = [':my_id_like' => $id_pru_str, ':my_id_tact' => $id_pru_str];
-        if (!$globalFeed) {
-            $params[':my_id_filter'] = $id_pru_str;
-            $params[':my_id_sub'] = $id_pru_str;
-        }
-
-        $ownerName = '';
-        if ($hasNationName && $hasNationPru) {
-            $owner = $db->select(
-                "SELECT name FROM enx_nation WHERE TRIM(id_pru) = TRIM(:id_pru) LIMIT 1",
-                [':id_pru' => $id_pru_str]
-            );
-            $ownerName = trim((string)($owner[0]['name'] ?? ''));
-        }
-
         $posts = $db->select(
             "SELECT f.id AS post_id, f.id_pru_author, f.content, f.media_url, f.media_type, f.likes_count, f.created_at,
-                    $authorName AS author_name,
+                    COALESCE(t.name_friend, f.id_pru_author) AS author_name,
                     COALESCE(n.prof_verified, 0) AS prof_verified,
                     COALESCE(n.prof_photo, '') AS prof_photo,
                     (SELECT COUNT(*) FROM pru_feed_likes fl WHERE fl.id_post = f.id AND fl.id_pru_liker = :my_id_like) AS liked_by_me
              FROM pru_feed f
              LEFT JOIN pru_tact t ON TRIM(t.id_pru) = TRIM(:my_id_tact) AND TRIM(t.id_friend) = TRIM(f.id_pru_author)
              LEFT JOIN pru_nnm n  ON TRIM(n.id_pru) = TRIM(f.id_pru_author)
-             $feedFilter
+             WHERE f.id_pru_author = :my_id_filter
+                OR f.id_pru_author IN (SELECT id_friend FROM pru_tact WHERE id_pru = :my_id_sub)
              ORDER BY f.created_at DESC LIMIT 50",
-            $params
+            [':my_id_like' => $id_pru_str, ':my_id_tact' => $id_pru_str, ':my_id_filter' => $id_pru_str, ':my_id_sub' => $id_pru_str]
         );
         $posts = $posts ?: [];
         try {
             $posts = pigeon_attach_author_pub($pdo, $posts);
         } catch (Throwable $e) {
+            // Não derruba o feed: sem id_pub_author o app só não consegue presentear.
             error_log('[PigeonAuthor] get_feed: ' . $e->getMessage());
         }
         try {
@@ -303,7 +261,7 @@ switch ($action) {
             }
             unset($post);
         }
-        echo json_encode(['status' => 'success', 'action' => 'get_feed', 'owner_name' => $ownerName, 'total' => count($posts), 'data' => $posts]);
+        echo json_encode(['status' => 'success', 'action' => 'get_feed', 'total' => count($posts), 'data' => $posts]);
         break;
 
     case 'create_post':
