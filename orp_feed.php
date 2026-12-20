@@ -356,13 +356,15 @@ switch ($action) {
         $feedScope = pigeon_get_feed_scope($pdo, $id_pru_str);
         $scope = $feedScope;
         $isGlobalFeed = $scope === 'global';
+        $hasContactRelation =
+            pigeon_table_has_column($pdo, 'pru_tact', 'id_pru')
+            && pigeon_table_has_column($pdo, 'pru_tact', 'id_friend');
         $nationNameJoin = '';
         $contactJoin = '';
         $nameFallback = 'f.id_pru_author';
         if (
             !$isGlobalFeed
-            && pigeon_table_has_column($pdo, 'pru_tact', 'id_pru')
-            && pigeon_table_has_column($pdo, 'pru_tact', 'id_friend')
+            && $hasContactRelation
             && pigeon_table_has_column($pdo, 'pru_tact', 'name_friend')
         ) {
             $contactJoin = 'LEFT JOIN pru_tact t
@@ -381,8 +383,10 @@ switch ($action) {
         }
         $feedFilter = $isGlobalFeed
             ? '1 = 1'
-            : '(f.id_pru_author = :my_id_filter
-                OR f.id_pru_author IN (SELECT id_friend FROM pru_tact WHERE id_pru = :my_id_sub))';
+            : ($hasContactRelation
+                ? '(f.id_pru_author = :my_id_filter
+                    OR f.id_pru_author IN (SELECT id_friend FROM pru_tact WHERE id_pru = :my_id_sub))'
+                : 'f.id_pru_author = :my_id_filter');
         $profilePhotoExpr = pigeon_table_has_column($pdo, 'pru_nnm', 'prof_photo')
             ? "COALESCE(n.prof_photo, '')"
             : "''";
@@ -428,6 +432,8 @@ switch ($action) {
             }
             if (!$isGlobalFeed) {
                 $feedParams[':my_id_filter'] = $id_pru_str;
+            }
+            if (!$isGlobalFeed && $hasContactRelation) {
                 $feedParams[':my_id_sub'] = $id_pru_str;
             }
             $feedStmt->execute($feedParams);
