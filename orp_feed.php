@@ -19,6 +19,83 @@
  * id_pru; o id_pub é resolvido por fallback (veja pigeon_attach_author_pub).
  */
 
+if (!defined('PIGEON_FEED_JSON_LOG_ENABLED')) {
+    define('PIGEON_FEED_JSON_LOG_ENABLED', true);
+}
+
+if (!function_exists('pigeon_log_feed_query_error')) {
+    function pigeon_log_feed_query_error(Throwable $error, string $scope): void
+    {
+        if (!PIGEON_FEED_JSON_LOG_ENABLED) {
+            return;
+        }
+
+        $path = __DIR__ . '/pigeon-feed-errors.json';
+        $handle = @fopen($path, 'c+');
+        if ($handle === false) {
+            error_log('[PigeonFeed] Could not open JSON diagnostic log.');
+            return;
+        }
+
+        $locked = false;
+        try {
+            if (!flock($handle, LOCK_EX)) {
+                throw new RuntimeException('Could not lock JSON diagnostic log.');
+            }
+            $locked = true;
+            if (!chmod($path, 0600)) {
+                throw new RuntimeException('Could not restrict JSON diagnostic log permissions.');
+            }
+
+            rewind($handle);
+            $contents = stream_get_contents($handle);
+            if ($contents === false) {
+                throw new RuntimeException('Could not read JSON diagnostic log.');
+            }
+            $entries = $contents === '' ? [] : json_decode($contents, true);
+            if (!is_array($entries)) {
+                error_log('[PigeonFeed] Invalid JSON diagnostic log; starting a new log.');
+                $entries = [];
+            }
+
+            $entries[] = [
+                'timestamp' => gmdate('c'),
+                'scope' => $scope,
+                'sqlstate' => (string) $error->getCode(),
+                'exception' => get_class($error),
+                'message' => $error->getMessage(),
+            ];
+            $json = json_encode(
+                array_slice($entries, -100),
+                JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE
+            );
+            if ($json === false || !ftruncate($handle, 0) || !rewind($handle)) {
+                throw new RuntimeException('Could not prepare JSON diagnostic log for writing.');
+            }
+
+            $length = strlen($json);
+            $written = 0;
+            while ($written < $length) {
+                $bytes = fwrite($handle, substr($json, $written));
+                if ($bytes === false || $bytes === 0) {
+                    throw new RuntimeException('Could not write JSON diagnostic log.');
+                }
+                $written += $bytes;
+            }
+            if (!fflush($handle)) {
+                throw new RuntimeException('Could not flush JSON diagnostic log.');
+            }
+        } catch (Throwable $logError) {
+            error_log('[PigeonFeed] JSON diagnostic log failed: ' . $logError->getMessage());
+        } finally {
+            if ($locked) {
+                flock($handle, LOCK_UN);
+            }
+            fclose($handle);
+        }
+    }
+}
+
 if (!function_exists('otts_incubar')) {
     function otts_incubar(PDO $pdo, string $id_pru_str, string $content, string $prefixo = ''): ?string
     {
@@ -440,6 +517,7 @@ switch ($action) {
             $posts = $feedStmt->fetchAll(PDO::FETCH_ASSOC);
         } catch (Throwable $e) {
             error_log('[PigeonFeed] get_feed query failed: ' . $e->getMessage());
+            pigeon_log_feed_query_error($e, $scope);
             echo json_encode([
                 'status' => 'error',
                 'code' => 'PRU_500',
