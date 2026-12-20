@@ -182,8 +182,7 @@ class _PigeonProfileScreenState extends State<PigeonProfileScreen> {
     final visibleBadges = widget.badges
         .where(
           (item) =>
-              item.typeobj.toLowerCase() == 'badge' &&
-              (item.imagePixel?.trim().isNotEmpty ?? false),
+              item.imagePixel.trim().isNotEmpty,
         )
         .toList(growable: false);
     return Stack(
