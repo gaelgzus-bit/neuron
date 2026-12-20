@@ -18,6 +18,7 @@ class PigeonApi {
   final http.Client _client;
   String? _userId;
   String? _dtts;
+  String? _ownerName;
   String? _sessionCookie;
   bool _disposed = false;
 
@@ -127,7 +128,7 @@ class PigeonApi {
     final id = _requireUserId();
     return PigeonProfile(
       id: id,
-      name: id,
+      name: _ownerName?.isNotEmpty == true ? _ownerName! : id,
       bio: _string(data['prof_bio']),
       avatarUrl: _assetUrl(_string(data['prof_photo'])),
       verification: _verification(data['prof_verified']),
@@ -202,7 +203,7 @@ class PigeonApi {
             id: _string(row['id_mail']),
             body: _string(row['content']),
             isMine: senderId == userId,
-            timeLabel: _timeLabel(row['created_at']),
+            timeLabel: _relativeTime(row['created_at']),
             isRead:
                 senderId == userId &&
                 viewedTo.isNotEmpty &&
@@ -219,8 +220,15 @@ class PigeonApi {
     await _post('send_mail', {'id_to': to, 'content': content.trim()});
   }
 
-  Future<List<PigeonFeedPost>> getFeed() async {
-    final response = await _get('get_feed');
+  String? get ownerName => _ownerName;
+
+  Future<List<PigeonFeedPost>> getFeed({bool global = false}) async {
+    final response = await _get(
+      'get_feed',
+      query: {'scope': global ? 'global' : 'contacts'},
+    );
+    final ownerName = _string(response['owner_name']);
+    if (ownerName.isNotEmpty) _ownerName = ownerName;
     return _rows(response)
         .map((row) {
           final authorId = _string(row['id_pru_author']);
@@ -647,11 +655,25 @@ class PigeonApi {
   String _relativeTime(dynamic value) {
     final date = _parseDate(value);
     if (date == null) return _timeLabel(value);
-    final difference = DateTime.now().difference(date);
-    if (difference.inSeconds < 60) return 'agora mesmo';
-    if (difference.inMinutes < 60) return 'há ${difference.inMinutes}m';
-    if (difference.inHours < 24) return 'há ${difference.inHours}h';
-    return 'há ${difference.inDays}d';
+    final now = DateTime.now();
+    final seconds = now.difference(date).inSeconds;
+    final today = DateTime(now.year, now.month, now.day);
+    final messageDay = DateTime(date.year, date.month, date.day);
+    final daysAgo = today.difference(messageDay).inDays;
+    if (daysAgo > 0) {
+      return 'há $daysAgo ${daysAgo == 1 ? 'dia' : 'dias'}';
+    }
+    if (seconds < 60) return 'Agora mesmo';
+    if (seconds < 3600) {
+      final minutes = seconds ~/ 60;
+      return 'há $minutes ${minutes == 1 ? 'minuto' : 'minutos'}';
+    }
+    if (seconds < 86400) {
+      final hours = seconds ~/ 3600;
+      return 'há $hours ${hours == 1 ? 'hora' : 'horas'}';
+    }
+    final days = seconds ~/ 86400;
+    return 'há $days ${days == 1 ? 'dia' : 'dias'}';
   }
 
   String _requireUserId() {

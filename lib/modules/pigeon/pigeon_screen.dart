@@ -21,6 +21,7 @@ import 'profile/pigeon_profile_screen.dart';
 import 'services/pigeon_api.dart';
 import 'services/pigeon_audio_platform.dart';
 import 'services/pigeon_notification_sound.dart';
+import 'services/pigeon_profile_preferences.dart';
 import 'tabs/contacts_tab.dart';
 import 'tabs/feed_tab.dart';
 import 'tabs/messages_tab.dart';
@@ -62,17 +63,57 @@ class _PigeonScreenState extends State<PigeonScreen>
   bool _isRefreshing = false;
   bool _hasLoadedData = false;
   bool _notificationSoundEnabled = true;
+  PigeonFeedScope _feedScope = PigeonFeedScope.contacts;
+  bool _showBadges = true;
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 4, vsync: this)
       ..addListener(_handleTabChange);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       _router = context.read<EnxRouter>()..addListener(_onGiftReturn);
-      _initialize();
+      await _loadProfilePreferences();
+      await _initialize();
       _loadSoundPreference();
     });
+  }
+
+  Future<void> _loadProfilePreferences() async {
+    try {
+      final values = await Future.wait<Object>([
+        PigeonProfilePreferences.getFeedScope(),
+        PigeonProfilePreferences.getShowBadges(),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _feedScope = values[0] as PigeonFeedScope;
+        _showBadges = values[1] as bool;
+      });
+    } catch (error) {
+      _showMessage('Não foi possível carregar as preferências do perfil: $error');
+    }
+  }
+
+  Future<void> _setFeedScope(PigeonFeedScope scope) async {
+    setState(() => _feedScope = scope);
+    final api = _api;
+    if (api == null) return;
+    try {
+      final posts = await api.getFeed(global: scope == PigeonFeedScope.global);
+      if (!mounted) return;
+      setState(() {
+        _posts
+          ..clear()
+          ..addAll(posts);
+      });
+    } catch (error) {
+      _showMessage('Não foi possível carregar este feed: $error');
+    }
+  }
+
+  void _setShowBadges(bool show) {
+    setState(() => _showBadges = show);
   }
 
   Future<void> _initialize() async {
@@ -129,9 +170,9 @@ class _PigeonScreenState extends State<PigeonScreen>
       final results = await Future.wait<Object>([
         api.getInbox(),
         api.getContacts(),
-        api.getFeed(),
-        api.getOwnProfile(),
+        api.getFeed(global: _feedScope == PigeonFeedScope.global),
       ]);
+      final ownProfile = await api.getOwnProfile();
       if (!mounted) return;
       final hadLoadedData = _hasLoadedData;
       final previousMessageIds = {
@@ -166,7 +207,7 @@ class _PigeonScreenState extends State<PigeonScreen>
         _posts
           ..clear()
           ..addAll(refreshedPosts);
-        _currentUser = results[3] as PigeonProfile;
+        _currentUser = ownProfile;
         _loadError = null;
         _isLoading = false;
         _hasLoadedData = true;
@@ -295,10 +336,7 @@ class _PigeonScreenState extends State<PigeonScreen>
     }
     await api.sendMessage(to: conversation.profile.id, content: body);
     if (!mounted) return;
-    final now = DateTime.now();
-    final timeLabel =
-        '${now.hour.toString().padLeft(2, '0')}:'
-        '${now.minute.toString().padLeft(2, '0')}';
+    const timeLabel = 'Agora mesmo';
     setState(() {
       conversation.messages.add(
         PigeonChatMessage(body: body, isMine: true, timeLabel: timeLabel),
@@ -387,9 +425,28 @@ class _PigeonScreenState extends State<PigeonScreen>
     final api = _api;
     final profile = _currentUser;
     if (api == null || profile == null) return;
+    final inventory = context.read<ModuleState>().isUnlocked(EnxModule.actionHash)
+        ? await _loadObjAh(store: false)
+        : <ObjAhItem>[];
+    if (!mounted) return;
+    final badges = (inventory ?? <ObjAhItem>[])
+        .where(
+          (item) =>
+              item.typeobj.toLowerCase() == 'badge' &&
+              (item.imagePixel?.trim().isNotEmpty ?? false),
+        )
+        .toList(growable: false);
     final updated = await Navigator.of(context).push<PigeonProfile>(
       MaterialPageRoute<PigeonProfile>(
-        builder: (_) => PigeonProfileScreen(profile: profile, api: api),
+        builder: (_) => PigeonProfileScreen(
+          profile: profile,
+          api: api,
+          badges: badges,
+          feedScope: _feedScope,
+          showBadges: _showBadges,
+          onFeedScopeChanged: _setFeedScope,
+          onShowBadgesChanged: _setShowBadges,
+        ),
       ),
     );
     if (updated != null && mounted) {
@@ -431,7 +488,7 @@ class _PigeonScreenState extends State<PigeonScreen>
     if (api == null) return;
     try {
       await api.createPost(content, imageDataUri: imageDataUri);
-      final posts = await api.getFeed();
+      final posts = await api.getFeed(global: _feedScope == PigeonFeedScope.global);
       if (mounted)
         setState(() {
           _posts
@@ -449,7 +506,7 @@ class _PigeonScreenState extends State<PigeonScreen>
     if (api == null || postId == null) return;
     try {
       await api.toggleLike(postId);
-      final posts = await api.getFeed();
+      final posts = await api.getFeed(global: _feedScope == PigeonFeedScope.global);
       if (mounted)
         setState(() {
           _posts
@@ -468,7 +525,7 @@ class _PigeonScreenState extends State<PigeonScreen>
       throw const PigeonApiException('A publicação não está disponível.');
     }
     await api.editPost(postId: postId, content: content);
-    final posts = await api.getFeed();
+    final posts = await api.getFeed(global: _feedScope == PigeonFeedScope.global);
     if (mounted)
       setState(() {
         _posts
@@ -484,7 +541,7 @@ class _PigeonScreenState extends State<PigeonScreen>
       throw const PigeonApiException('A publicação não está disponível.');
     }
     await api.deletePost(postId);
-    final posts = await api.getFeed();
+    final posts = await api.getFeed(global: _feedScope == PigeonFeedScope.global);
     if (mounted)
       setState(() {
         _posts
@@ -892,7 +949,7 @@ class _PigeonScreenState extends State<PigeonScreen>
       idaction: idaction,
       source: source,
     );
-    final posts = await api.getFeed();
+    final posts = await api.getFeed(global: _feedScope == PigeonFeedScope.global);
     if (!mounted) return;
     setState(() {
       _posts
