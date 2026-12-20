@@ -121,6 +121,7 @@ class _PigeonScreenState extends State<PigeonScreen>
     try {
       await api.initialize(
         moduleId,
+        publicId: context.read<AuthState>().publicId,
         sessionCookie: moduleState.sessionCookieFor(EnxModule.pigeon),
       );
       await _loadRemoteData();

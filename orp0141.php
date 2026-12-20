@@ -43,6 +43,7 @@ if (file_exists($baseTtsPath . '/j/ap0215.php'))          require_once $baseTtsP
 // ── Parâmetros ────────────────────────────────────────────────────────────────
 $action    = $_REQUEST['action']    ?? null;
 $id_pru    = $_REQUEST['id_pru']    ?? null;
+$id_pub    = $_REQUEST['id_pub']    ?? null;
 $dtts      = $_REQUEST['dtts']      ?? null;
 $id_friend = $_REQUEST['id_friend'] ?? null;
 
@@ -51,7 +52,8 @@ if (!$action || !$id_pru || !$dtts) {
     exit;
 }
 
-$id_pru_str    = (string)$id_pru;
+$requested_id_pru_str = trim((string)$id_pru);
+$requested_id_pub_str = trim((string)($id_pub ?? ''));
 $dtts_str      = (string)$dtts;
 $id_friend_str = $id_friend ? (string)$id_friend : null;
 
@@ -59,11 +61,86 @@ $db  = EnxDB::getInstance();
 $pdo = $db->getConnection();
 
 // ── Validação TTS ─────────────────────────────────────────────────────────────
-$validacao   = $db->select(
-    "SELECT COUNT(*) as valido FROM pru_tts WHERE id_pub = :id_pru AND dtts = :dtts",
-    [':id_pru' => $id_pru_str, ':dtts' => $dtts_str]
+$identity = null;
+$identityLookupFailed = false;
+try {
+    $identityQuery = $pdo->prepare(
+        'SELECT TRIM(id_pru) AS id_pru, TRIM(id_pub) AS id_pub
+         FROM pru_nnm
+         WHERE TRIM(id_pru) = TRIM(:requested_id_pru)
+            OR TRIM(id_pub) = TRIM(:requested_id_pub)
+         ORDER BY CASE
+             WHEN TRIM(id_pru) = TRIM(:preferred_module_id) AND :prefer_module_id = 1 THEN 0
+             WHEN TRIM(id_pub) = TRIM(:preferred_public_id)
+                  AND TRIM(id_pru) <> TRIM(id_pub) THEN 1
+             WHEN TRIM(id_pub) = TRIM(:preferred_public_id) THEN 2
+             ELSE 3
+         END
+         LIMIT 1'
+    );
+    $preferModuleId = $requested_id_pub_str !== ''
+        || strlen($requested_id_pru_str) !== 12
+        ? 1
+        : 0;
+    $identityQuery->execute([
+        ':requested_id_pru' => $requested_id_pru_str,
+        ':requested_id_pub' => $requested_id_pub_str !== ''
+            ? $requested_id_pub_str
+            : $requested_id_pru_str,
+        ':preferred_module_id' => $requested_id_pru_str,
+        ':prefer_module_id' => $preferModuleId,
+        ':preferred_public_id' => $requested_id_pub_str !== ''
+            ? $requested_id_pub_str
+            : $requested_id_pru_str,
+    ]);
+    $identity = $identityQuery->fetch(PDO::FETCH_ASSOC) ?: null;
+} catch (Throwable $e) {
+    $identityLookupFailed = true;
+    error_log('[PigeonIdentity] Could not resolve account mapping: ' . $e->getMessage());
+}
+
+if ($identityLookupFailed) {
+    echo json_encode(['status' => 'error', 'code' => 'PRU_500', 'message' => 'Não foi possível validar a identidade Pigeon.']);
+    exit;
+}
+
+if ($identity === null && $requested_id_pub_str === ''
+    && strlen($requested_id_pru_str) === 12) {
+    echo json_encode(['status' => 'error', 'code' => 'PRU_403', 'message' => 'ID público sem vínculo com uma conta Pigeon.']);
+    exit;
+}
+
+if ($identity === null && $requested_id_pub_str !== '') {
+    echo json_encode(['status' => 'error', 'code' => 'PRU_403', 'message' => 'A conta autenticada não possui vínculo Pigeon.']);
+    exit;
+}
+
+$id_pru_str = trim((string)($identity['id_pru'] ?? $requested_id_pru_str));
+$resolved_id_pub = trim((string)($identity['id_pub'] ?? ''));
+$id_pub_str = $requested_id_pub_str !== ''
+    ? $requested_id_pub_str
+    : ($resolved_id_pub !== '' ? $resolved_id_pub : $requested_id_pru_str);
+
+if ($requested_id_pub_str !== ''
+    && ($resolved_id_pub !== $requested_id_pub_str
+        || trim((string)($identity['id_pru'] ?? '')) !== $requested_id_pru_str)) {
+    echo json_encode(['status' => 'error', 'code' => 'PRU_403', 'message' => 'A identidade Pigeon não corresponde à conta autenticada.']);
+    exit;
+}
+
+$validacao = $db->select(
+    "SELECT COUNT(*) as valido FROM pru_tts WHERE id_pub = :id_pub AND dtts = :dtts",
+    [':id_pub' => $id_pub_str, ':dtts' => $dtts_str]
 );
 $tokenValido = isset($validacao[0]['valido']) && (int)$validacao[0]['valido'] > 0;
+
+if (!$tokenValido && $id_pub_str !== $requested_id_pru_str) {
+    $validacao = $db->select(
+        "SELECT COUNT(*) as valido FROM pru_tts WHERE id_pub = :id_pub AND dtts = :dtts",
+        [':id_pub' => $requested_id_pru_str, ':dtts' => $dtts_str]
+    );
+    $tokenValido = isset($validacao[0]['valido']) && (int)$validacao[0]['valido'] > 0;
+}
 
 if (!$tokenValido) {
     echo json_encode(['status' => 'error', 'code' => 'PRU_403', 'message' => 'Token DTTS invalido ou sessao expirada.']);
@@ -74,7 +151,7 @@ if (!$tokenValido) {
 $db->execute(
     "INSERT INTO pru_nnm (id_pru, id_pub, updated_at) VALUES (:pru, :pub, NOW())
      ON DUPLICATE KEY UPDATE updated_at = NOW()",
-    [':pru' => $id_pru_str, ':pub' => $id_pru_str]
+    [':pru' => $id_pru_str, ':pub' => $id_pub_str]
 );
 
 // ── Roteamento para módulos ───────────────────────────────────────────────────
