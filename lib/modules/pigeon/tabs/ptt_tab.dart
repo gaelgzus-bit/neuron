@@ -43,6 +43,7 @@ class PttTab extends StatefulWidget {
 }
 
 class _PttTabState extends State<PttTab> {
+  static const _maximumGroupMembers = 20;
   static const _maximumTalkDuration = Duration(seconds: 10);
   final List<PigeonPttGroup> _groups = [];
   PigeonPttGroup? _selected;
@@ -62,7 +63,7 @@ class _PttTabState extends State<PttTab> {
     super.initState();
     _refreshGroups();
     _pollTimer = Timer.periodic(
-      const Duration(seconds: 4),
+      const Duration(seconds: 5),
       (_) => _pollSelectedGroup(),
     );
   }
@@ -150,6 +151,17 @@ class _PttTabState extends State<PttTab> {
                   decoration: const InputDecoration(labelText: 'Nome do grupo'),
                   onChanged: (_) => setDialogState(() {}),
                 ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    '${selectedIds.length + 1}/$_maximumGroupMembers participantes (inclui você)',
+                    style: TextStyle(
+                      color: widget.palette.textMuted,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
                 Flexible(
                   child: ListView(
                     shrinkWrap: true,
@@ -163,13 +175,17 @@ class _PttTabState extends State<PttTab> {
                             style: TextStyle(color: widget.palette.textPrimary),
                           ),
                           subtitle: Text(contact.id),
-                          onChanged: (selected) => setDialogState(() {
-                            if (selected == true) {
-                              selectedIds.add(contact.id);
-                            } else {
-                              selectedIds.remove(contact.id);
-                            }
-                          }),
+                          onChanged: selectedIds.length >=
+                                      _maximumGroupMembers - 1 &&
+                                  !selectedIds.contains(contact.id)
+                              ? null
+                              : (selected) => setDialogState(() {
+                                  if (selected == true) {
+                                    selectedIds.add(contact.id);
+                                  } else {
+                                    selectedIds.remove(contact.id);
+                                  }
+                                }),
                         ),
                     ],
                   ),
@@ -209,6 +225,7 @@ class _PttTabState extends State<PttTab> {
     final group = _selected;
     if (group == null) return;
     final selectedIds = <String>{};
+    final availableSlots = _maximumGroupMembers - group.memberCount;
     final memberIds = await showDialog<List<String>>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
@@ -223,19 +240,35 @@ class _PttTabState extends State<PttTab> {
             child: ListView(
               shrinkWrap: true,
               children: [
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    availableSlots <= 0
+                        ? 'Este grupo já atingiu o limite de $_maximumGroupMembers participantes.'
+                        : 'Você pode adicionar até $availableSlots participantes.',
+                    style: TextStyle(
+                      color: widget.palette.textMuted,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
                 for (final contact in widget.contacts)
                   CheckboxListTile(
                     dense: true,
                     value: selectedIds.contains(contact.id),
                     title: Text(contact.name),
                     subtitle: Text(contact.id),
-                    onChanged: (selected) => setDialogState(() {
-                      if (selected == true) {
-                        selectedIds.add(contact.id);
-                      } else {
-                        selectedIds.remove(contact.id);
-                      }
-                    }),
+                    onChanged: availableSlots <= 0 ||
+                            (selectedIds.length >= availableSlots &&
+                                !selectedIds.contains(contact.id))
+                        ? null
+                        : (selected) => setDialogState(() {
+                            if (selected == true) {
+                              selectedIds.add(contact.id);
+                            } else {
+                              selectedIds.remove(contact.id);
+                            }
+                          }),
                   ),
               ],
             ),
@@ -246,7 +279,9 @@ class _PttTabState extends State<PttTab> {
               child: const Text('Cancelar'),
             ),
             FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, selectedIds.toList()),
+              onPressed: selectedIds.isEmpty
+                  ? null
+                  : () => Navigator.pop(dialogContext, selectedIds.toList()),
               child: const Text('Adicionar'),
             ),
           ],

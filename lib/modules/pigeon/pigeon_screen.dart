@@ -7,6 +7,7 @@ import '../../core/enxos/auth_state.dart';
 import '../../core/enxos/enx_module.dart';
 import '../../core/enxos/enx_route.dart';
 import '../../core/enxos/enx_router.dart';
+import '../../core/enxos/foreground_service.dart';
 import '../../core/enxos/enxos_shell.dart';
 import '../../core/enxos/enxos_theme.dart';
 import '../../core/enxos/module_state.dart';
@@ -62,19 +63,34 @@ class _PigeonScreenState extends State<PigeonScreen>
   bool _isRefreshing = false;
   bool _hasLoadedData = false;
   bool _notificationSoundEnabled = true;
+  bool _foregroundServiceRunning = false;
+  bool _foregroundServiceBusy = false;
   PigeonFeedScope _feedScope = PigeonFeedScope.contacts;
   bool _showBadges = true;
 
   @override
   void initState() {
     super.initState();
+    ForegroundServiceController.running.addListener(
+      _handleForegroundServiceState,
+    );
     _tabController = TabController(length: 4, vsync: this)
       ..addListener(_handleTabChange);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       _router = context.read<EnxRouter>()..addListener(_onGiftReturn);
+      await _refreshForegroundService();
       await _initialize();
       _loadSoundPreference();
     });
+  }
+
+  void _handleForegroundServiceState() {
+    if (mounted) {
+      setState(
+        () => _foregroundServiceRunning =
+            ForegroundServiceController.running.value,
+      );
+    }
   }
 
   Future<void> _setFeedScope(PigeonFeedScope scope) async {
@@ -144,6 +160,38 @@ class _PigeonScreenState extends State<PigeonScreen>
       final enabled = await PigeonNotificationSound.isEnabled();
       if (mounted) setState(() => _notificationSoundEnabled = enabled);
     } catch (_) {}
+  }
+
+  Future<void> _refreshForegroundService() async {
+    try {
+      final running = await ForegroundServiceController.isRunning;
+      if (mounted) setState(() => _foregroundServiceRunning = running);
+    } catch (error) {
+      debugPrint('Não foi possível consultar o rádio PTT: $error');
+    }
+  }
+
+  Future<void> _toggleForegroundService() async {
+    if (_foregroundServiceBusy) return;
+    setState(() => _foregroundServiceBusy = true);
+    try {
+      if (_foregroundServiceRunning) {
+        await ForegroundServiceController.stop();
+      } else {
+        final started = await ForegroundServiceController.start(
+          notificationTitle: 'enxOS • PTT/POP (\$0)',
+          notificationText: 'Serviço enxOS em segundo plano ativo',
+        );
+        if (!started && mounted) {
+          _showMessage('Permita notificações para ativar o rádio em segundo plano.');
+        }
+      }
+      await _refreshForegroundService();
+    } catch (error) {
+      if (mounted) _showMessage('Não foi possível alterar o rádio: $error');
+    } finally {
+      if (mounted) setState(() => _foregroundServiceBusy = false);
+    }
   }
 
   Future<void> _loadRemoteData() async {
@@ -264,6 +312,9 @@ class _PigeonScreenState extends State<PigeonScreen>
 
   @override
   void dispose() {
+    ForegroundServiceController.running.removeListener(
+      _handleForegroundServiceState,
+    );
     _router?.removeListener(_onGiftReturn);
     _refreshTimer?.cancel();
     _tabController
@@ -360,7 +411,7 @@ class _PigeonScreenState extends State<PigeonScreen>
     final api = _api;
     final conversation = _activeChat;
     if (api == null || conversation == null) {
-      throw const PigeonApiException('A conversa não está disponível.');
+      throw const PigeonApiException('A conversa indisponível ;/');
     }
     await api.sendPttMessage(
       to: conversation.profile.id,
@@ -442,32 +493,12 @@ class _PigeonScreenState extends State<PigeonScreen>
     final api = _api;
     final profile = _currentUser;
     if (api == null || profile == null) return;
-    final inventory = context.read<ModuleState>().isUnlocked(EnxModule.actionHash)
-        ? await _loadObjAh(store: false)
-        : <ObjAhItem>[];
-    if (!mounted) return;
-    final badges = inventory == null
-        ? profile.badges
-        : inventory
-              .where(
-                (item) =>
-                    item.typeobj.toLowerCase() == 'badge' &&
-                    (item.imagePixel?.trim().isNotEmpty ?? false),
-              )
-              .map(
-                (item) => PigeonProfileBadge(
-                  imagePixel: item.imagePixel!.trim(),
-                  description: item.description.trim(),
-                ),
-              )
-              .take(24)
-              .toList(growable: false);
     final updated = await Navigator.of(context).push<PigeonProfile>(
       MaterialPageRoute<PigeonProfile>(
         builder: (_) => PigeonProfileScreen(
           profile: profile,
           api: api,
-          badges: badges,
+          badges: profile.badges,
           feedScope: _feedScope,
           showBadges: _showBadges,
           onFeedScopeChanged: _setFeedScope,
@@ -477,19 +508,6 @@ class _PigeonScreenState extends State<PigeonScreen>
     );
     if (updated != null && mounted) {
       setState(() => _currentUser = updated);
-    }
-  }
-
-  Future<void> _toggleNotificationSound() async {
-    final enabled = !_notificationSoundEnabled;
-    setState(() => _notificationSoundEnabled = enabled);
-    try {
-      await PigeonNotificationSound.setEnabled(enabled);
-      if (enabled) await PigeonNotificationSound.playPreview();
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => _notificationSoundEnabled = !enabled);
-      _showMessage('Não foi possível alterar o som de notificação.');
     }
   }
 
@@ -1097,19 +1115,21 @@ class _PigeonScreenState extends State<PigeonScreen>
           ? () => Navigator.of(context).pop()
           : () => setState(() => _activeChat = null),
       headerActions: [
-        IconButton(
-          tooltip: _notificationSoundEnabled
-              ? 'Som de notificação ativado'
-              : 'Som de notificação desativado',
-          visualDensity: VisualDensity.compact,
-          onPressed: _toggleNotificationSound,
-          icon: Icon(
-            _notificationSoundEnabled
-                ? Icons.notifications_active_outlined
-                : Icons.notifications_off_outlined,
-            color: palette.textPrimary,
+        if (ForegroundServiceController.isSupported)
+          IconButton(
+            tooltip: _foregroundServiceRunning
+                ? 'Desativar rádio PTT em segundo plano'
+                : 'Ativar rádio PTT em segundo plano',
+            visualDensity: VisualDensity.compact,
+            onPressed:
+                _foregroundServiceBusy ? null : _toggleForegroundService,
+            icon: Icon(
+              _foregroundServiceRunning
+                  ? Icons.phone_android
+                  : Icons.phonelink_off_outlined,
+              color: palette.textPrimary,
+            ),
           ),
-        ),
         if (currentUser != null)
           IconButton(
             tooltip: 'Editar perfil',
@@ -1184,6 +1204,7 @@ class _PigeonScreenState extends State<PigeonScreen>
                             onCreatePost: _createPost,
                             onLikePost: _toggleLike,
                             onContactAuthor: _openContact,
+                            onProfileAuthor: _showContactProfile,
                             onEditPost: _editPost,
                             onDeletePost: _deletePost,
                             onReportPost: _reportPost,

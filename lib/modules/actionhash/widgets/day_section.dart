@@ -38,7 +38,7 @@ class DaySection extends StatelessWidget {
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 3,
+            crossAxisCount: 4,
             mainAxisSpacing: 6,
             crossAxisSpacing: 6,
             childAspectRatio: 1,

@@ -19,6 +19,7 @@ class FeedTab extends StatefulWidget {
     required this.onCreatePost,
     required this.onLikePost,
     required this.onContactAuthor,
+    required this.onProfileAuthor,
     required this.onEditPost,
     required this.onDeletePost,
     required this.onReportPost,
@@ -36,6 +37,7 @@ class FeedTab extends StatefulWidget {
   onCreatePost;
   final Future<void> Function(PigeonFeedPost post) onLikePost;
   final ValueChanged<PigeonProfile> onContactAuthor;
+  final ValueChanged<PigeonProfile> onProfileAuthor;
   final Future<void> Function(PigeonFeedPost post, String content) onEditPost;
   final Future<void> Function(PigeonFeedPost post) onDeletePost;
   final Future<void> Function(PigeonFeedPost post, String reason) onReportPost;
@@ -333,6 +335,7 @@ class _FeedTabState extends State<FeedTab> {
             palette: widget.palette,
             onLike: () => _toggleLike(post),
             onContactAuthor: () => widget.onContactAuthor(post.author),
+            onProfileAuthor: () => widget.onProfileAuthor(post.author),
             onGift: () => _giftPost(post),
             isMine: post.author.id == widget.currentUser.id,
             onEdit: () => _editPost(post),
@@ -424,6 +427,7 @@ class _PostCard extends StatelessWidget {
     required this.palette,
     required this.onLike,
     required this.onContactAuthor,
+    required this.onProfileAuthor,
     required this.onGift,
     required this.isMine,
     required this.onEdit,
@@ -437,6 +441,7 @@ class _PostCard extends StatelessWidget {
   final EnxosPalette palette;
   final VoidCallback onLike;
   final VoidCallback onContactAuthor;
+  final VoidCallback onProfileAuthor;
   final VoidCallback onGift;
   final bool isMine;
   final VoidCallback onEdit;
@@ -463,12 +468,16 @@ class _PostCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              PigeonAvatar(
-                profile: post.author,
-                primary: primary,
-                palette: palette,
-                radius: 15,
-                useVerificationFallback: true,
+              InkWell(
+                customBorder: const CircleBorder(),
+                onTap: onProfileAuthor,
+                child: PigeonAvatar(
+                  profile: post.author,
+                  primary: primary,
+                  palette: palette,
+                  radius: 15,
+                  useVerificationFallback: true,
+                ),
               ),
               const SizedBox(width: 8),
               Expanded(

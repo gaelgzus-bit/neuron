@@ -461,7 +461,21 @@ switch ($action) {
             $nationNameExpr = "COALESCE(NULLIF(TRIM(nation.name), ''), $nameFallback)";
         }
         $feedFilter = $isGlobalFeed
-            ? '1 = 1'
+            ? "(f.id_pru_author COLLATE utf8mb4_unicode_ci = :my_id_filter
+                OR COALESCE((
+                    SELECT author_scope.feed_scope
+                    FROM pru_nnm author_scope
+                    WHERE TRIM(author_scope.id_pru) COLLATE utf8mb4_unicode_ci
+                        = TRIM(f.id_pru_author) COLLATE utf8mb4_unicode_ci
+                    LIMIT 1
+                ), 'contacts') = 'global'"
+                . ($hasContactRelation
+                    ? ' OR f.id_pru_author COLLATE utf8mb4_unicode_ci IN (
+                        SELECT id_friend COLLATE utf8mb4_unicode_ci
+                        FROM pru_tact WHERE id_pru = :my_id_sub
+                    )'
+                    : '')
+                . ')'
             : ($hasContactRelation
                 ? '(f.id_pru_author COLLATE utf8mb4_unicode_ci = :my_id_filter
                     OR f.id_pru_author COLLATE utf8mb4_unicode_ci IN (
@@ -514,10 +528,8 @@ switch ($action) {
             if ($contactJoin !== '') {
                 $feedParams[':my_id_tact'] = $id_pru_str;
             }
-            if (!$isGlobalFeed) {
-                $feedParams[':my_id_filter'] = $id_pru_str;
-            }
-            if (!$isGlobalFeed && $hasContactRelation) {
+            $feedParams[':my_id_filter'] = $id_pru_str;
+            if ($hasContactRelation) {
                 $feedParams[':my_id_sub'] = $id_pru_str;
             }
             $feedStmt->execute($feedParams);

@@ -46,10 +46,10 @@ class StoreView extends StatelessWidget {
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 120),
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 3,
+              crossAxisCount: 4,
               crossAxisSpacing: 10,
               mainAxisSpacing: 10,
-              childAspectRatio: 0.78,
+              childAspectRatio: 0.9,
             ),
             itemCount: listedItems.length,
             itemBuilder: (context, index) => _StorePixelTile(
