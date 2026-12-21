@@ -55,13 +55,42 @@ void main() {
       );
     },
   );
+
+  test('shows a JSON error message returned with an HTTP failure', () async {
+    final client = _PigeonApiClient(
+      profileResponse: {
+        'status': 'error',
+        'message': 'Falha interna no Pigeon.',
+      },
+      profileStatusCode: 500,
+    );
+    final api = PigeonApi(client: client);
+    addTearDown(api.dispose);
+    await api.initialize('module-id-10', publicId: 'public-id-12');
+
+    await expectLater(
+      api.getOwnProfile(),
+      throwsA(
+        isA<PigeonApiException>().having(
+          (error) => error.message,
+          'message',
+          contains('Falha interna no Pigeon.'),
+        ),
+      ),
+    );
+  });
 }
 
 class _PigeonApiClient extends http.BaseClient {
-  _PigeonApiClient({this.feedResponse, this.profileResponse});
+  _PigeonApiClient({
+    this.feedResponse,
+    this.profileResponse,
+    this.profileStatusCode = 200,
+  });
 
   final Map<String, dynamic>? feedResponse;
   final Map<String, dynamic>? profileResponse;
+  final int profileStatusCode;
   Uri? tokenRequest;
   Uri? feedRequest;
 
@@ -69,6 +98,7 @@ class _PigeonApiClient extends http.BaseClient {
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     final uri = request.url;
     Map<String, dynamic> body;
+    var statusCode = 200;
     if (uri.host == 'tts.enxos.online') {
       tokenRequest = uri;
       body = {
@@ -79,6 +109,7 @@ class _PigeonApiClient extends http.BaseClient {
       };
     } else if (uri.queryParameters['action'] == 'get_profile') {
       body = profileResponse ?? {'status': 'success', 'data': {}};
+      statusCode = profileStatusCode;
     } else {
       feedRequest = uri;
       body = feedResponse ?? {'status': 'success', 'data': []};
@@ -86,7 +117,7 @@ class _PigeonApiClient extends http.BaseClient {
 
     return http.StreamedResponse(
       Stream.value(utf8.encode(jsonEncode(body))),
-      200,
+      statusCode,
       headers: {'content-type': 'application/json; charset=utf-8'},
     );
   }

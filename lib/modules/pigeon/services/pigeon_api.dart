@@ -720,8 +720,19 @@ class PigeonApi {
 
   Map<String, dynamic> _decodeResponse(http.Response response) {
     if (response.statusCode < 200 || response.statusCode >= 300) {
+      var serverMessage = '';
+      try {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map) {
+          serverMessage = _string(decoded['message']);
+        }
+      } on FormatException {
+        serverMessage = '';
+      }
       throw PigeonApiException(
-        'Falha HTTP ${response.statusCode} ao comunicar com o Pigeon.',
+        serverMessage.isEmpty
+            ? 'Falha HTTP ${response.statusCode} ao comunicar com o Pigeon.'
+            : 'Falha HTTP ${response.statusCode}: $serverMessage',
       );
     }
     try {

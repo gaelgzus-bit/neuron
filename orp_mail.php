@@ -156,10 +156,21 @@ function pigeon_profile_badges_schema(PDO $pdo): void
                     OR (older.id_pru = newer.id_pru AND older.position > newer.position)
                 )"
         );
-        $pdo->exec(
-            "ALTER TABLE pru_profile_badges
-             ADD UNIQUE KEY uniq_profile_badge_public_pixel (id_pub, image_pixel_hash)"
-        );
+        try {
+            $pdo->exec(
+                "ALTER TABLE pru_profile_badges
+                 ADD UNIQUE KEY uniq_profile_badge_public_pixel (id_pub, image_pixel_hash)"
+            );
+        } catch (Throwable $e) {
+            $indexCheck = $pdo->prepare(
+                "SELECT COUNT(*) FROM information_schema.STATISTICS
+                 WHERE TABLE_SCHEMA = DATABASE()
+                   AND TABLE_NAME = 'pru_profile_badges'
+                   AND INDEX_NAME = 'uniq_profile_badge_public_pixel'"
+            );
+            $indexCheck->execute();
+            if ((int)$indexCheck->fetchColumn() === 0) throw $e;
+        }
     }
     $pdo->exec(
         "CREATE TABLE IF NOT EXISTS pru_profile_settings (

@@ -164,13 +164,29 @@ $chatActions = ['get_inbox', 'get_messages', 'send_message', 'list_groups', 'cre
                 'add_group_members', 'leave_group', 'block_group', 'send_group_ptt',
                 'next_group_ptt', 'ack_group_ptt'];
 
-if (in_array($action, $feedActions)) {
-    require __DIR__ . '/orp_feed.php';
-} elseif (in_array($action, $mailActions)) {
-    require __DIR__ . '/orp_mail.php';
-} elseif (in_array($action, $chatActions, true)) {
-    define('PIGEON_CHAT_DISPATCHED', true);
-    require __DIR__ . '/orp_chat.php';
-} else {
-    echo json_encode(['status' => 'error', 'code' => 'PRU_404', 'message' => 'Acao nao cadastrada.']);
+try {
+    if (in_array($action, $feedActions)) {
+        require __DIR__ . '/orp_feed.php';
+    } elseif (in_array($action, $mailActions)) {
+        require __DIR__ . '/orp_mail.php';
+    } elseif (in_array($action, $chatActions, true)) {
+        define('PIGEON_CHAT_DISPATCHED', true);
+        require __DIR__ . '/orp_chat.php';
+    } else {
+        echo json_encode(['status' => 'error', 'code' => 'PRU_404', 'message' => 'Acao nao cadastrada.']);
+    }
+} catch (Throwable $e) {
+    error_log(
+        '[PigeonDispatch] action=' . (string)$action
+        . ' failed: ' . $e->getMessage()
+    );
+    if (!headers_sent()) {
+        http_response_code(500);
+        header('Content-Type: application/json; charset=utf-8');
+    }
+    echo json_encode([
+        'status' => 'error',
+        'code' => 'PRU_500',
+        'message' => 'Falha interna no Pigeon. Consulte o log do servidor.',
+    ]);
 }
