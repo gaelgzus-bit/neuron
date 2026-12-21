@@ -360,7 +360,7 @@ class _PigeonScreenState extends State<PigeonScreen>
     final api = _api;
     final conversation = _activeChat;
     if (api == null || conversation == null) {
-      throw const PigeonApiException('A conversa não está disponível.');
+      throw const PigeonApiException('A conversa indisponível ;/');
     }
     await api.sendPttMessage(
       to: conversation.profile.id,
