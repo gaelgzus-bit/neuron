@@ -108,13 +108,12 @@ function pigeon_profile_badges_schema(PDO $pdo): void
 {
     $pdo->exec(
         "CREATE TABLE IF NOT EXISTS pru_profile_badges (
-            id_pru VARCHAR(32) NOT NULL,
-            id_pub VARCHAR(32) NOT NULL DEFAULT '',
+            id_pub VARCHAR(32) NOT NULL,
             position SMALLINT UNSIGNED NOT NULL,
             image_pixel VARCHAR(10000) NOT NULL,
             image_pixel_hash CHAR(64) NOT NULL DEFAULT '',
             description VARCHAR(255) NOT NULL DEFAULT '',
-            PRIMARY KEY (id_pru, position),
+            PRIMARY KEY (id_pub, position),
             UNIQUE KEY uniq_profile_badge_public_pixel (id_pub, image_pixel_hash)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
     );
@@ -123,10 +122,16 @@ function pigeon_profile_badges_schema(PDO $pdo): void
          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'pru_profile_badges'"
     )->fetchAll(PDO::FETCH_COLUMN);
     if (!in_array('id_pub', $columns, true)) {
+        if (!in_array('id_pru', $columns, true)) {
+            throw new RuntimeException(
+                'pru_profile_badges precisa de id_pub ou id_pru para migração.'
+            );
+        }
         $pdo->exec(
             "ALTER TABLE pru_profile_badges
-             ADD COLUMN id_pub VARCHAR(32) NOT NULL DEFAULT '' AFTER id_pru"
+             ADD COLUMN id_pub VARCHAR(32) NOT NULL DEFAULT '' FIRST"
         );
+        $columns[] = 'id_pub';
     }
     if (!in_array('image_pixel_hash', $columns, true)) {
         $pdo->exec(
@@ -134,12 +139,18 @@ function pigeon_profile_badges_schema(PDO $pdo): void
              ADD COLUMN image_pixel_hash CHAR(64) NOT NULL DEFAULT '' AFTER image_pixel"
         );
     }
+    if (in_array('id_pru', $columns, true)) {
+        $pdo->exec(
+            "UPDATE pru_profile_badges b
+             LEFT JOIN pru_nnm n ON TRIM(n.id_pru) = TRIM(b.id_pru)
+             SET b.id_pub = COALESCE(NULLIF(TRIM(n.id_pub), ''), TRIM(b.id_pru))
+             WHERE b.id_pub = ''"
+        );
+    }
     $pdo->exec(
-        "UPDATE pru_profile_badges b
-         LEFT JOIN pru_nnm n ON TRIM(n.id_pru) = TRIM(b.id_pru)
-         SET b.id_pub = COALESCE(NULLIF(TRIM(n.id_pub), ''), TRIM(b.id_pru)),
-             b.image_pixel_hash = SHA2(LOWER(TRIM(b.image_pixel)), 256)
-         WHERE b.id_pub = '' OR b.image_pixel_hash = ''"
+        "UPDATE pru_profile_badges
+         SET image_pixel_hash = SHA2(LOWER(TRIM(image_pixel)), 256)
+         WHERE image_pixel_hash = ''"
     );
     $indexes = $pdo->query(
         "SELECT INDEX_NAME FROM information_schema.STATISTICS
@@ -151,10 +162,7 @@ function pigeon_profile_badges_schema(PDO $pdo): void
              INNER JOIN pru_profile_badges newer
                  ON older.id_pub = newer.id_pub
                 AND older.image_pixel_hash = newer.image_pixel_hash
-                AND (
-                    older.id_pru > newer.id_pru
-                    OR (older.id_pru = newer.id_pru AND older.position > newer.position)
-                )"
+                AND older.position > newer.position"
         );
         try {
             $pdo->exec(
@@ -190,11 +198,7 @@ function pigeon_profile_badges(PDO $pdo, string $idPru, string $idPub = ''): arr
         );
         $stmt->execute([':id_pub' => trim($idPub)]);
     } else {
-        $stmt = $pdo->prepare(
-            'SELECT image_pixel, description FROM pru_profile_badges
-             WHERE id_pru = :id_pru ORDER BY position ASC LIMIT 24'
-        );
-        $stmt->execute([':id_pru' => $idPru]);
+        return [];
     }
     return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
 }
@@ -240,7 +244,7 @@ function pigeon_profile_badges_visible(PDO $pdo, string $idPru): bool
 
 function pigeon_profile_table_columns(PDO $pdo, string $table): array
 {
-    if (!in_array($table, ['actionhash', 'obj_kinship'], true)) {
+    if (!in_array($table, ['actionhash', 'obj_kinship', 'pru_profile_badges'], true)) {
         throw new InvalidArgumentException('Tabela ActionHash inválida.');
     }
     $stmt = $pdo->prepare(
@@ -447,7 +451,7 @@ function pigeon_sync_profile_badges(PDO $pdo, string $idPru, string $idPub): boo
         }
 
         $currentStmt = $pdo->prepare(
-            'SELECT id_pru, image_pixel_hash, description
+            'SELECT image_pixel_hash, description
              FROM pru_profile_badges WHERE id_pub = :id_pub
              ORDER BY position ASC LIMIT 24'
         );
@@ -458,8 +462,7 @@ function pigeon_sync_profile_badges(PDO $pdo, string $idPru, string $idPub): boo
             foreach ($badges as $position => $badge) {
                 $current = $currentBadges[$position] ?? [];
                 if (
-                    trim((string)($current['id_pru'] ?? '')) !== $idPru
-                    || (string)($current['image_pixel_hash'] ?? '') !== $badge['image_pixel_hash']
+                    (string)($current['image_pixel_hash'] ?? '') !== $badge['image_pixel_hash']
                     || (string)($current['description'] ?? '') !== $badge['description']
                 ) {
                     $sameBadges = false;
@@ -470,26 +473,39 @@ function pigeon_sync_profile_badges(PDO $pdo, string $idPru, string $idPub): boo
         if ($sameBadges) return true;
 
         $pdo->beginTransaction();
+        $badgeColumns = pigeon_profile_table_columns($pdo, 'pru_profile_badges');
+        $deleteSql = 'DELETE FROM pru_profile_badges WHERE id_pub = :id_pub';
+        $deleteParams = [':id_pub' => $idPub];
+        if (in_array('id_pru', $badgeColumns, true)) {
+            $deleteSql .= ' OR id_pru = :id_pru';
+            $deleteParams[':id_pru'] = $idPru;
+        }
         $pdo->prepare(
-            'DELETE FROM pru_profile_badges
-             WHERE id_pub = :id_pub OR id_pru = :id_pru'
-        )->execute([':id_pub' => $idPub, ':id_pru' => $idPru]);
+            $deleteSql
+        )->execute($deleteParams);
         if ($badges !== []) {
+            $insertColumns = ['id_pub', 'position', 'image_pixel', 'image_pixel_hash', 'description'];
+            $insertValues = [':id_pub', ':position', ':image_pixel', ':image_pixel_hash', ':description'];
+            if (in_array('id_pru', $badgeColumns, true)) {
+                array_unshift($insertColumns, 'id_pru');
+                array_unshift($insertValues, ':id_pru');
+            }
             $insert = $pdo->prepare(
-                'INSERT INTO pru_profile_badges
-                    (id_pru, id_pub, position, image_pixel, image_pixel_hash, description)
-                 VALUES
-                    (:id_pru, :id_pub, :position, :image_pixel, :image_pixel_hash, :description)'
+                'INSERT INTO pru_profile_badges (' . implode(', ', $insertColumns) . ')
+                 VALUES (' . implode(', ', $insertValues) . ')'
             );
             foreach ($badges as $position => $badge) {
-                $insert->execute([
-                    ':id_pru' => $idPru,
+                $params = [
                     ':id_pub' => $idPub,
                     ':position' => $position,
                     ':image_pixel' => $badge['image_pixel'],
                     ':image_pixel_hash' => $badge['image_pixel_hash'],
                     ':description' => $badge['description'],
-                ]);
+                ];
+                if (in_array('id_pru', $badgeColumns, true)) {
+                    $params[':id_pru'] = $idPru;
+                }
+                $insert->execute($params);
             }
         }
         $pdo->commit();
@@ -624,8 +640,6 @@ switch ($action) {
                           ->execute([':bio' => $bio, ':id_pru' => $id_pru_str]);
             }
             if ($hasBadges) {
-                $pdo->prepare('DELETE FROM pru_profile_badges WHERE id_pru = :id_pru')
-                    ->execute([':id_pru' => $id_pru_str]);
                 $publicIdStmt = $pdo->prepare(
                     "SELECT COALESCE(NULLIF(TRIM(id_pub), ''), TRIM(id_pru))
                      FROM pru_nnm WHERE TRIM(id_pru) = TRIM(:id_pru) LIMIT 1"
@@ -633,21 +647,36 @@ switch ($action) {
                 $publicIdStmt->execute([':id_pru' => $id_pru_str]);
                 $idPub = trim((string)$publicIdStmt->fetchColumn());
                 if ($idPub === '') $idPub = $id_pru_str;
+                $badgeColumns = pigeon_profile_table_columns($pdo, 'pru_profile_badges');
+                $deleteSql = 'DELETE FROM pru_profile_badges WHERE id_pub = :id_pub';
+                $deleteParams = [':id_pub' => $idPub];
+                if (in_array('id_pru', $badgeColumns, true)) {
+                    $deleteSql .= ' OR id_pru = :id_pru';
+                    $deleteParams[':id_pru'] = $id_pru_str;
+                }
+                $pdo->prepare($deleteSql)->execute($deleteParams);
+                $insertColumns = ['id_pub', 'position', 'image_pixel', 'image_pixel_hash', 'description'];
+                $insertValues = [':id_pub', ':position', ':image_pixel', ':image_pixel_hash', ':description'];
+                if (in_array('id_pru', $badgeColumns, true)) {
+                    array_unshift($insertColumns, 'id_pru');
+                    array_unshift($insertValues, ':id_pru');
+                }
                 $insertBadge = $pdo->prepare(
-                    'INSERT INTO pru_profile_badges
-                        (id_pru, id_pub, position, image_pixel, image_pixel_hash, description)
-                     VALUES
-                        (:id_pru, :id_pub, :position, :image_pixel, :image_pixel_hash, :description)'
+                    'INSERT INTO pru_profile_badges (' . implode(', ', $insertColumns) . ')
+                     VALUES (' . implode(', ', $insertValues) . ')'
                 );
                 foreach ($validBadges as $position => $badge) {
-                    $insertBadge->execute([
-                        ':id_pru' => $id_pru_str,
+                    $params = [
                         ':id_pub' => $idPub,
                         ':position' => $position,
                         ':image_pixel' => $badge['image_pixel'],
                         ':image_pixel_hash' => $badge['image_pixel_hash'],
                         ':description' => $badge['description'],
-                    ]);
+                    ];
+                    if (in_array('id_pru', $badgeColumns, true)) {
+                        $params[':id_pru'] = $id_pru_str;
+                    }
+                    $insertBadge->execute($params);
                 }
             }
             if ($hasShowBadges) {
