@@ -73,7 +73,7 @@ try {
              WHEN TRIM(id_pru) = TRIM(:preferred_module_id) AND :prefer_module_id = 1 THEN 0
              WHEN TRIM(id_pub) = TRIM(:preferred_public_id)
                   AND TRIM(id_pru) <> TRIM(id_pub) THEN 1
-             WHEN TRIM(id_pub) = TRIM(:preferred_public_id) THEN 2
+             WHEN TRIM(id_pub) = TRIM(:preferred_public_id_exact) THEN 2
              ELSE 3
          END
          LIMIT 1'
@@ -90,6 +90,9 @@ try {
         ':preferred_module_id' => $requested_id_pru_str,
         ':prefer_module_id' => $preferModuleId,
         ':preferred_public_id' => $requested_id_pub_str !== ''
+            ? $requested_id_pub_str
+            : $requested_id_pru_str,
+        ':preferred_public_id_exact' => $requested_id_pub_str !== ''
             ? $requested_id_pub_str
             : $requested_id_pru_str,
     ]);
