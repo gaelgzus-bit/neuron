@@ -15,6 +15,72 @@ header("Access-Control-Allow-Headers: Content-Type");
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { exit(0); }
 
+function pigeon_write_error_log(array $entry): void
+{
+    $documentRoot = realpath((string)($_SERVER['DOCUMENT_ROOT'] ?? ''));
+    if ($documentRoot === false || $documentRoot === DIRECTORY_SEPARATOR) {
+        error_log('[Pigeon] Cannot determine a private directory for JSON diagnostics.');
+        return;
+    }
+
+    $directory = dirname($documentRoot) . '/pigeon-private-logs';
+    if (!is_dir($directory) && !@mkdir($directory, 0700, true) && !is_dir($directory)) {
+        error_log('[Pigeon] Could not create the private JSON diagnostic directory.');
+        return;
+    }
+    @chmod($directory, 0700);
+    $path = $directory . '/pigeon-errors.json';
+    $handle = @fopen($path, 'c+');
+    if ($handle === false) {
+        error_log('[Pigeon] Could not open the private JSON diagnostic log.');
+        return;
+    }
+
+    $locked = false;
+    try {
+        if (!flock($handle, LOCK_EX)) {
+            throw new RuntimeException('Could not lock the private JSON diagnostic log.');
+        }
+        $locked = true;
+        if (!chmod($path, 0600)) {
+            throw new RuntimeException('Could not restrict the diagnostic log permissions.');
+        }
+        rewind($handle);
+        $contents = stream_get_contents($handle);
+        if ($contents === false) {
+            throw new RuntimeException('Could not read the diagnostic log.');
+        }
+        $entries = $contents === '' ? [] : json_decode($contents, true);
+        if (!is_array($entries)) $entries = [];
+        $entry['timestamp'] = gmdate('c');
+        $entries[] = $entry;
+        $json = json_encode(
+            array_slice($entries, -100),
+            JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE
+        );
+        if ($json === false || !ftruncate($handle, 0) || !rewind($handle)) {
+            throw new RuntimeException('Could not prepare the diagnostic log for writing.');
+        }
+        $length = strlen($json);
+        $written = 0;
+        while ($written < $length) {
+            $bytes = fwrite($handle, substr($json, $written));
+            if ($bytes === false || $bytes === 0) {
+                throw new RuntimeException('Could not write the diagnostic log.');
+            }
+            $written += $bytes;
+        }
+        if (!fflush($handle)) {
+            throw new RuntimeException('Could not flush the diagnostic log.');
+        }
+    } catch (Throwable $e) {
+        error_log('[Pigeon] JSON diagnostic log failed: ' . $e->getMessage());
+    } finally {
+        if ($locked) flock($handle, LOCK_UN);
+        fclose($handle);
+    }
+}
+
 defined('TTS') || define('TTS', true);
 
 // ── Sessão ────────────────────────────────────────────────────────────────────
@@ -100,10 +166,34 @@ try {
 } catch (Throwable $e) {
     $identityLookupFailed = true;
     error_log('[PigeonIdentity] Could not resolve account mapping: ' . $e->getMessage());
+    $identityDiagnostic = [
+        'action' => (string)$action,
+        'stage' => 'identity_lookup',
+        'exception' => get_class($e),
+        'detail' => substr($e->getMessage(), 0, 1000),
+    ];
+    if ($e instanceof PDOException) {
+        $identityDiagnostic['sqlstate'] = (string)$e->getCode();
+        if (isset($e->errorInfo[1])) {
+            $identityDiagnostic['driver_code'] = (string)$e->errorInfo[1];
+        }
+    }
+    pigeon_write_error_log($identityDiagnostic);
 }
 
 if ($identityLookupFailed) {
-    echo json_encode(['status' => 'error', 'code' => 'PRU_500', 'message' => 'Não foi possível validar a identidade Pigeon.']);
+    echo json_encode([
+        'status' => 'error',
+        'code' => 'PRU_500',
+        'message' => 'Não foi possível validar a identidade Pigeon.',
+        'diagnostic' => [
+            'action' => (string)$action,
+            'stage' => 'identity_lookup',
+            'type' => $identityDiagnostic['exception'] ?? 'Throwable',
+            'sqlstate' => $identityDiagnostic['sqlstate'] ?? null,
+            'driver_code' => $identityDiagnostic['driver_code'] ?? null,
+        ],
+    ]);
     exit;
 }
 
@@ -198,6 +288,9 @@ try {
     } elseif ($e->getCode() !== 0) {
         $diagnostic['code'] = (string)$e->getCode();
     }
+    pigeon_write_error_log($diagnostic + [
+        'detail' => substr($e->getMessage(), 0, 1000),
+    ]);
     if (!headers_sent()) {
         http_response_code(500);
         header('Content-Type: application/json; charset=utf-8');
