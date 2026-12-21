@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -99,11 +100,11 @@ class EnxosShell extends StatelessWidget {
                             ),
                             Expanded(
                               child: Padding(
-                                padding: const EdgeInsets.fromLTRB(
+                                padding: EdgeInsets.fromLTRB(
                                   18,
                                   16,
                                   18,
-                                  12,
+                                  module == EnxModule.actionHash ? 0 : 12,
                                 ),
                                 child: child,
                               ),
@@ -161,8 +162,46 @@ class _HeaderState extends State<_Header> {
   @override
   void initState() {
     super.initState();
+    ForegroundServiceController.running.addListener(_handleServiceState);
     _refreshServiceState();
   }
+
+  @override
+  void dispose() {
+    ForegroundServiceController.running.removeListener(_handleServiceState);
+    super.dispose();
+  }
+
+  void _handleServiceState() {
+    if (mounted) {
+      setState(
+        () => _serviceRunning = ForegroundServiceController.running.value,
+      );
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _Header oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.module != widget.module && _serviceRunning) {
+      unawaited(
+        ForegroundServiceController.updateNotification(
+          notificationTitle: _serviceTitle,
+          notificationText: _serviceText,
+        ),
+      );
+    }
+  }
+
+  String get _serviceTitle {
+    final module = widget.module;
+    if (module == null || module == EnxModule.pigeon) {
+      return 'enxOS • PTT/POP (\$0)';
+    }
+    return 'enxOS • ${module.title}';
+  }
+
+  String get _serviceText => 'Serviço enxOS em segundo plano ativo';
 
   Future<void> _refreshServiceState() async {
     try {
@@ -178,7 +217,17 @@ class _HeaderState extends State<_Header> {
     setState(() => _serviceBusy = true);
     try {
       if (enabled) {
-        await ForegroundServiceController.start();
+        final started = await ForegroundServiceController.start(
+          notificationTitle: _serviceTitle,
+          notificationText: _serviceText,
+        );
+        if (!started && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Permissão de notificação necessária para o serviço.'),
+            ),
+          );
+        }
       } else {
         await ForegroundServiceController.stop();
       }
@@ -258,6 +307,7 @@ class _HeaderState extends State<_Header> {
             tooltip: 'Opções',
             padding: EdgeInsets.zero,
             icon: Icon(Icons.more_vert, color: widget.palette.textPrimary),
+            onOpened: _refreshServiceState,
             onSelected: (action) {
               switch (action) {
                 case _ShellAction.toggleTheme:
@@ -294,11 +344,11 @@ class _HeaderState extends State<_Header> {
                   value: _ShellAction.toggleService,
                   child: _MenuLabel(
                     icon: _serviceRunning
-                        ? Icons.notifications_active_outlined
-                        : Icons.notifications_none_outlined,
+                        ? Icons.phone_android
+                        : Icons.phonelink_off_outlined,
                     text: _serviceRunning
-                        ? 'Desativar notificações'
-                        : 'Ativar notificações',
+                        ? 'Desativar rádio em segundo plano'
+                        : 'Ativar rádio em segundo plano',
                   ),
                 ),
               if (widget.onExtraAction != null)

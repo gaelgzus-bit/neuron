@@ -8,40 +8,21 @@ void enxosForegroundTaskStart() {
 
 class EnxosTaskHandler extends TaskHandler {
   @override
-  Future<void> onStart(DateTime timestamp, TaskStarter starter) async {
-    FlutterForegroundTask.updateService(
-      notificationTitle: 'enxOS & Pigeon ativos',
-      notificationText: 'Sessão e escuta PTT em segundo plano.',
-    );
-  }
+  Future<void> onStart(DateTime timestamp, TaskStarter starter) async {}
 
   @override
-  Future<void> onRepeatEvent(DateTime timestamp) async {
-    FlutterForegroundTask.updateService(
-      notificationTitle: 'enxOS ativo',
-      notificationText: 'Sincronização PTT • ${_formatTime(timestamp)}',
-    );
-  }
+  Future<void> onRepeatEvent(DateTime timestamp) async {}
 
   @override
   Future<void> onDestroy(DateTime timestamp, bool isTimeout) async {}
 
   @override
-  void onReceiveData(Object data) {
-    // Tratamento de dados recebidos em segundo plano com uso correto de debugPrint
-    if (data is Map && data['action'] == 'play_ptt') {
-      debugPrint('Executando PTT via Foreground Service em segundo plano.');
-    }
-  }
-
-  static String _formatTime(DateTime value) {
-    final hour = value.hour.toString().padLeft(2, '0');
-    final minute = value.minute.toString().padLeft(2, '0');
-    return '$hour:$minute';
-  }
+  void onReceiveData(Object data) {}
 }
 
 class ForegroundServiceController {
+  static final ValueNotifier<bool> running = ValueNotifier(false);
+
   static bool get isSupported =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
@@ -51,7 +32,7 @@ class ForegroundServiceController {
       androidNotificationOptions: AndroidNotificationOptions(
         channelId: 'enxos_foreground_service',
         channelName: 'Serviço enxOS',
-        channelDescription: 'Indica que o serviço enxOS e PTT estão ativos.',
+        channelDescription: 'Indica que o serviço enxOS está ativo.',
         onlyAlertOnce: true,
       ),
       iosNotificationOptions: const IOSNotificationOptions(
@@ -69,11 +50,16 @@ class ForegroundServiceController {
   }
 
   static Future<bool> get isRunning async {
-    if (!isSupported) return false;
-    return FlutterForegroundTask.isRunningService;
+    final value =
+        isSupported && await FlutterForegroundTask.isRunningService;
+    running.value = value;
+    return value;
   }
 
-  static Future<bool> start() async {
+  static Future<bool> start({
+    String notificationTitle = 'enxOS • PTT/POP (\$0)',
+    String notificationText = 'Serviço enxOS em segundo plano ativo',
+  }) async {
     if (!isSupported) return false;
 
     var permission = await FlutterForegroundTask.checkNotificationPermission();
@@ -84,27 +70,39 @@ class ForegroundServiceController {
     if (permission != NotificationPermission.granted) return false;
 
     if (await FlutterForegroundTask.isRunningService) {
-      await FlutterForegroundTask.restartService();
-    } else {
-      await FlutterForegroundTask.startService(
-        serviceId: 410,
-        notificationTitle: 'enxOS ativo',
-        notificationText: 'Sessão e PTT em execução em segundo plano.',
-        callback: enxosForegroundTaskStart,
+      FlutterForegroundTask.updateService(
+        notificationTitle: notificationTitle,
+        notificationText: notificationText,
+      );
+      running.value = true;
+      return true;
+    }
+    await FlutterForegroundTask.startService(
+      serviceId: 410,
+      notificationTitle: notificationTitle,
+      notificationText: notificationText,
+      callback: enxosForegroundTaskStart,
+    );
+    running.value = true;
+    return true;
+  }
+
+  static Future<void> updateNotification({
+    required String notificationTitle,
+    required String notificationText,
+  }) async {
+    if (await isRunning) {
+      FlutterForegroundTask.updateService(
+        notificationTitle: notificationTitle,
+        notificationText: notificationText,
       );
     }
-    return true;
   }
 
   static Future<void> stop() async {
     if (isSupported && await FlutterForegroundTask.isRunningService) {
       await FlutterForegroundTask.stopService();
     }
-  }
-
-  static void sendCommandToService(Map<String, dynamic> data) {
-    if (isSupported) {
-      FlutterForegroundTask.sendDataToTask(data);
-    }
+    running.value = false;
   }
 }

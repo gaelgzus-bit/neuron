@@ -3,6 +3,13 @@
  * Pigeon chat media and group PTT actions, routed by orp0141.php.
  */
 
+if (!defined('PIGEON_PTT_MAX_MEMBERS')) {
+    define('PIGEON_PTT_MAX_MEMBERS', 20);
+}
+if (!defined('PIGEON_PTT_SEND_COOLDOWN_SECONDS')) {
+    define('PIGEON_PTT_SEND_COOLDOWN_SECONDS', 5);
+}
+
 if (defined('PIGEON_CHAT_DISPATCHED')) {
     $action = (string)$action;
     $idPru = (string)$id_pru_str;
@@ -126,6 +133,19 @@ function pigeon_chat_ensure_schema(PDO $pdo): void
                 REFERENCES pru_ptt_groups(id) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
     );
+    $beepIndex = $pdo->prepare(
+        "SELECT COUNT(*) FROM information_schema.STATISTICS
+         WHERE TABLE_SCHEMA = DATABASE()
+           AND TABLE_NAME = 'pru_ptt_group_beeps'
+           AND INDEX_NAME = 'idx_group_sender_created'"
+    );
+    $beepIndex->execute();
+    if ((int)$beepIndex->fetchColumn() === 0) {
+        $pdo->exec(
+            'ALTER TABLE pru_ptt_group_beeps
+             ADD KEY idx_group_sender_created (id_group, id_pru_from, created_at)'
+        );
+    }
     $pdo->exec(
         "CREATE TABLE IF NOT EXISTS pru_ptt_group_deliveries (
             id_beep BIGINT UNSIGNED NOT NULL,
@@ -210,6 +230,46 @@ function pigeon_chat_require_contact(PDO $pdo, string $owner, string $contact): 
     $stmt->execute([':owner' => $owner, ':contact' => $contact]);
     if ((int)$stmt->fetchColumn() < 1) {
         throw new RuntimeException('Somente contatos podem ser adicionados ao grupo.');
+    }
+}
+
+function pigeon_chat_normalize_group_members(array $members, string $owner): array
+{
+    $normalized = [];
+    foreach ($members as $member) {
+        $id = trim((string)$member);
+        if ($id === '' || $id === $owner) continue;
+        $normalized[$id] = $id;
+    }
+    return array_values($normalized);
+}
+
+function pigeon_chat_validate_group_capacity(
+    PDO $pdo,
+    int $groupId,
+    array $memberIds
+): void {
+    if ($memberIds === []) return;
+    $placeholders = implode(', ', array_fill(0, count($memberIds), '?'));
+    $stmt = $pdo->prepare(
+        "SELECT COUNT(*) FROM pru_ptt_group_members
+         WHERE id_group = ? AND left_at IS NULL AND id_pru IN ($placeholders)"
+    );
+    $stmt->execute(array_merge([$groupId], $memberIds));
+    $alreadyActive = (int)$stmt->fetchColumn();
+    $currentCountStmt = $pdo->prepare(
+        'SELECT COUNT(*) FROM pru_ptt_group_members
+         WHERE id_group = :group_id AND left_at IS NULL'
+    );
+    $currentCountStmt->execute([':group_id' => $groupId]);
+    $currentCount = (int)$currentCountStmt->fetchColumn();
+    $newMembers = count($memberIds) - $alreadyActive;
+    if ($currentCount + $newMembers > PIGEON_PTT_MAX_MEMBERS) {
+        pigeon_chat_reply([
+            'status' => 'error',
+            'code' => 'PRU_413',
+            'message' => 'Um grupo PTT pode ter no máximo 20 participantes ativos.',
+        ]);
     }
 }
 
@@ -341,9 +401,19 @@ try {
         case 'create_group':
             $body = pigeon_chat_body();
             $name = trim((string)($body['name'] ?? ''));
-            $members = is_array($body['members'] ?? null) ? array_unique(array_map('strval', $body['members'])) : [];
+            $members = pigeon_chat_normalize_group_members(
+                is_array($body['members'] ?? null) ? $body['members'] : [],
+                $idPru
+            );
             if ($name === '' || mb_strlen($name) > 80) {
                 pigeon_chat_reply(['status' => 'error', 'code' => 'PRU_400', 'message' => 'Nome do grupo invalido.']);
+            }
+            if (count($members) + 1 > PIGEON_PTT_MAX_MEMBERS) {
+                pigeon_chat_reply([
+                    'status' => 'error',
+                    'code' => 'PRU_413',
+                    'message' => 'Um grupo PTT pode ter no máximo 20 participantes ativos.',
+                ]);
             }
             $pdo->beginTransaction();
             $pdo->prepare('INSERT INTO pru_ptt_groups (name, id_pru_creator) VALUES (:name, :creator)')
@@ -367,11 +437,18 @@ try {
         case 'add_group_members':
             $body = pigeon_chat_body();
             $groupId = (int)($body['group_id'] ?? 0);
-            $members = is_array($body['members'] ?? null) ? array_unique(array_map('strval', $body['members'])) : [];
+            $members = pigeon_chat_normalize_group_members(
+                is_array($body['members'] ?? null) ? $body['members'] : [],
+                $idPru
+            );
             if ($groupId < 1 || !pigeon_chat_is_member($pdo, $groupId, $idPru)) {
                 pigeon_chat_reply(['status' => 'error', 'code' => 'PRU_403', 'message' => 'Acesso ao grupo negado.']);
             }
             $pdo->beginTransaction();
+            $pdo->prepare(
+                'SELECT id FROM pru_ptt_groups WHERE id = :group_id FOR UPDATE'
+            )->execute([':group_id' => $groupId]);
+            pigeon_chat_validate_group_capacity($pdo, $groupId, $members);
             $insert = $pdo->prepare(
                 'INSERT INTO pru_ptt_group_members (id_group, id_pru, blocked, left_at)
                  VALUES (:group_id, :id_pru, 0, NULL)
@@ -437,15 +514,46 @@ try {
             if ($groupId < 1 || !pigeon_chat_is_member($pdo, $groupId, $idPru)) {
                 pigeon_chat_reply(['status' => 'error', 'code' => 'PRU_403', 'message' => 'Acesso ao grupo negado ou grupo bloqueado.']);
             }
+            $pdo->beginTransaction();
+            $memberLock = $pdo->prepare(
+                'SELECT id_pru FROM pru_ptt_group_members
+                 WHERE id_group = :group_id AND id_pru = :id_pru
+                   AND left_at IS NULL AND blocked = 0
+                 FOR UPDATE'
+            );
+            $memberLock->execute([':group_id' => $groupId, ':id_pru' => $idPru]);
+            if (!$memberLock->fetchColumn()) {
+                $pdo->rollBack();
+                pigeon_chat_reply([
+                    'status' => 'error',
+                    'code' => 'PRU_403',
+                    'message' => 'Acesso ao grupo negado ou grupo bloqueado.',
+                ]);
+            }
+            $recentPtt = $pdo->prepare(
+                'SELECT created_at FROM pru_ptt_group_beeps
+                 WHERE id_group = :group_id AND id_pru_from = :id_pru
+                   AND created_at > DATE_SUB(NOW(), INTERVAL 5 SECOND)
+                 ORDER BY created_at DESC LIMIT 1'
+            );
+            $recentPtt->execute([':group_id' => $groupId, ':id_pru' => $idPru]);
+            if ($recentPtt->fetchColumn()) {
+                $pdo->rollBack();
+                pigeon_chat_reply([
+                    'status' => 'error',
+                    'code' => 'PRU_429',
+                    'message' => 'Aguarde 5 segundos entre envios de PTT neste grupo.',
+                ]);
+            }
             $fileUrl = pigeon_chat_write_upload(
                 (string)($body['audio'] ?? ''),
                 'audio',
                 strtolower((string)($body['audio_mime'] ?? ''))
             );
             if ($fileUrl === null) {
+                $pdo->rollBack();
                 pigeon_chat_reply(['status' => 'error', 'code' => 'PRU_413', 'message' => 'Audio invalido ou acima de 5 MB.']);
             }
-            $pdo->beginTransaction();
             $pdo->prepare(
                 'INSERT INTO pru_ptt_group_beeps (id_group, id_pru_from, file_url)
                  VALUES (:group_id, :id_pru, :file_url)'
