@@ -61,6 +61,12 @@ void main() {
       profileResponse: {
         'status': 'error',
         'message': 'Falha interna no Pigeon.',
+        'diagnostic': {
+          'action': 'get_profile',
+          'stage': 'get_profile:badge_schema',
+          'type': 'PDOException',
+          'sqlstate': '42S02',
+        },
       },
       profileStatusCode: 500,
     );
@@ -74,7 +80,11 @@ void main() {
         isA<PigeonApiException>().having(
           (error) => error.message,
           'message',
-          contains('Falha interna no Pigeon.'),
+          allOf(
+            contains('Falha interna no Pigeon.'),
+            contains('stage=get_profile:badge_schema'),
+            contains('sqlstate=42S02'),
+          ),
         ),
       ),
     );

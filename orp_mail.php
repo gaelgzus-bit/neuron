@@ -548,11 +548,15 @@ switch ($action) {
 
     // ── Perfil Próprio ────────────────────────────────────────────────────────
     case 'get_profile':
+        $pigeonStage = 'get_profile:badge_schema';
         pigeon_profile_badges_schema($pdo);
+        $pigeonStage = 'get_profile:profile_query';
         $perfil = $db->select("SELECT id_pub, prof_bio, prof_photo, prof_verified FROM pru_nnm WHERE id_pru = :id_pru LIMIT 1", [':id_pru' => $id_pru_str]);
         $dadosPerfil = !empty($perfil) ? $perfil[0] : ['id_pub' => '', 'prof_bio' => '', 'prof_photo' => null, 'prof_verified' => 0];
         $idPub = trim((string)($dadosPerfil['id_pub'] ?? ''));
+        $pigeonStage = 'get_profile:badge_sync';
         pigeon_sync_profile_badges($pdo, $id_pru_str, $idPub);
+        $pigeonStage = 'get_profile:profile_response';
         $dadosPerfil['name'] = pigeon_profile_public_name($pdo, $id_pru_str);
         $dadosPerfil['badges'] = pigeon_profile_badges($pdo, $id_pru_str, $idPub);
         $dadosPerfil['show_badges'] = pigeon_profile_badges_visible($pdo, $id_pru_str) ? 1 : 0;
@@ -670,15 +674,19 @@ switch ($action) {
     // ── Perfil Completo de Amigo (Modal) ──────────────────────────────────────
     case 'get_profile_full':
         if (!$id_friend_str) { echo json_encode(['status' => 'error', 'code' => 'PRU_400', 'message' => 'ID do amigo nao informado.']); exit; }
+        $pigeonStage = 'get_profile_full:badge_schema';
         pigeon_profile_badges_schema($pdo);
 
+        $pigeonStage = 'get_profile_full:profile_query';
         $contacto    = $db->select("SELECT name_friend FROM pru_tact WHERE id_pru = :id_pru AND id_friend = :id_friend LIMIT 1", [':id_pru' => $id_pru_str, ':id_friend' => $id_friend_str]);
         $eContacto   = !empty($contacto);
         $nomeSalvo   = ($eContacto && !empty($contacto[0]['name_friend'])) ? $contacto[0]['name_friend'] : null;
         $perfil      = $db->select("SELECT id_pub, prof_bio, prof_photo, prof_verified, updated_at FROM pru_nnm WHERE id_pru = :id_friend LIMIT 1", [':id_friend' => $id_friend_str]);
         $dadosPerfil = !empty($perfil) ? $perfil[0] : ['id_pub' => '', 'prof_bio' => 'Sem biografia disponível.', 'prof_photo' => '', 'prof_verified' => 0, 'updated_at' => null];
         $idPubAmigo = trim((string)($dadosPerfil['id_pub'] ?? ''));
+        $pigeonStage = 'get_profile_full:badge_sync';
         pigeon_sync_profile_badges($pdo, $id_friend_str, $idPubAmigo);
+        $pigeonStage = 'get_profile_full:profile_response';
         $dadosPerfil['name'] = pigeon_profile_public_name($pdo, $id_friend_str);
         $showBadges = pigeon_profile_badges_visible($pdo, $id_friend_str);
         $dadosPerfil['badges'] = $showBadges

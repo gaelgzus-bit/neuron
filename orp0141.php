@@ -167,6 +167,7 @@ $chatActions = ['get_inbox', 'get_messages', 'send_message', 'list_groups', 'cre
                 'add_group_members', 'leave_group', 'block_group', 'send_group_ptt',
                 'next_group_ptt', 'ack_group_ptt'];
 
+$pigeonStage = 'dispatch';
 try {
     if (in_array($action, $feedActions)) {
         require __DIR__ . '/orp_feed.php';
@@ -181,8 +182,22 @@ try {
 } catch (Throwable $e) {
     error_log(
         '[PigeonDispatch] action=' . (string)$action
+        . ' stage=' . $pigeonStage
         . ' failed: ' . $e->getMessage()
     );
+    $diagnostic = [
+        'action' => (string)$action,
+        'stage' => $pigeonStage,
+        'type' => get_class($e),
+    ];
+    if ($e instanceof PDOException) {
+        $diagnostic['sqlstate'] = (string)$e->getCode();
+        if (isset($e->errorInfo[1])) {
+            $diagnostic['driver_code'] = (string)$e->errorInfo[1];
+        }
+    } elseif ($e->getCode() !== 0) {
+        $diagnostic['code'] = (string)$e->getCode();
+    }
     if (!headers_sent()) {
         http_response_code(500);
         header('Content-Type: application/json; charset=utf-8');
@@ -191,5 +206,6 @@ try {
         'status' => 'error',
         'code' => 'PRU_500',
         'message' => 'Falha interna no Pigeon. Consulte o log do servidor.',
+        'diagnostic' => $diagnostic,
     ]);
 }

@@ -721,18 +721,29 @@ class PigeonApi {
   Map<String, dynamic> _decodeResponse(http.Response response) {
     if (response.statusCode < 200 || response.statusCode >= 300) {
       var serverMessage = '';
+      var diagnostic = '';
       try {
         final decoded = jsonDecode(response.body);
         if (decoded is Map) {
           serverMessage = _string(decoded['message']);
+          final rawDiagnostic = decoded['diagnostic'];
+          if (rawDiagnostic is Map) {
+            diagnostic = rawDiagnostic.entries
+                .map((entry) => '${entry.key}=${entry.value}')
+                .join(', ');
+          }
         }
       } on FormatException {
         serverMessage = '';
       }
+      final details = [
+        if (serverMessage.isNotEmpty) serverMessage,
+        if (diagnostic.isNotEmpty) 'Diagnóstico: $diagnostic',
+      ].join(' ');
       throw PigeonApiException(
-        serverMessage.isEmpty
+        details.isEmpty
             ? 'Falha HTTP ${response.statusCode} ao comunicar com o Pigeon.'
-            : 'Falha HTTP ${response.statusCode}: $serverMessage',
+            : 'Falha HTTP ${response.statusCode}: $details',
       );
     }
     try {
