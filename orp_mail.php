@@ -109,12 +109,58 @@ function pigeon_profile_badges_schema(PDO $pdo): void
     $pdo->exec(
         "CREATE TABLE IF NOT EXISTS pru_profile_badges (
             id_pru VARCHAR(32) NOT NULL,
+            id_pub VARCHAR(32) NOT NULL DEFAULT '',
             position SMALLINT UNSIGNED NOT NULL,
             image_pixel VARCHAR(10000) NOT NULL,
+            image_pixel_hash CHAR(64) NOT NULL DEFAULT '',
             description VARCHAR(255) NOT NULL DEFAULT '',
-            PRIMARY KEY (id_pru, position)
+            PRIMARY KEY (id_pru, position),
+            UNIQUE KEY uniq_profile_badge_public_pixel (id_pub, image_pixel_hash)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
     );
+    $columns = $pdo->query(
+        "SELECT COLUMN_NAME FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'pru_profile_badges'"
+    )->fetchAll(PDO::FETCH_COLUMN);
+    if (!in_array('id_pub', $columns, true)) {
+        $pdo->exec(
+            "ALTER TABLE pru_profile_badges
+             ADD COLUMN id_pub VARCHAR(32) NOT NULL DEFAULT '' AFTER id_pru"
+        );
+    }
+    if (!in_array('image_pixel_hash', $columns, true)) {
+        $pdo->exec(
+            "ALTER TABLE pru_profile_badges
+             ADD COLUMN image_pixel_hash CHAR(64) NOT NULL DEFAULT '' AFTER image_pixel"
+        );
+    }
+    $pdo->exec(
+        "UPDATE pru_profile_badges b
+         LEFT JOIN pru_nnm n ON TRIM(n.id_pru) = TRIM(b.id_pru)
+         SET b.id_pub = COALESCE(NULLIF(TRIM(n.id_pub), ''), TRIM(b.id_pru)),
+             b.image_pixel_hash = SHA2(LOWER(TRIM(b.image_pixel)), 256)
+         WHERE b.id_pub = '' OR b.image_pixel_hash = ''"
+    );
+    $indexes = $pdo->query(
+        "SELECT INDEX_NAME FROM information_schema.STATISTICS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'pru_profile_badges'"
+    )->fetchAll(PDO::FETCH_COLUMN);
+    if (!in_array('uniq_profile_badge_public_pixel', $indexes, true)) {
+        $pdo->exec(
+            "DELETE older FROM pru_profile_badges older
+             INNER JOIN pru_profile_badges newer
+                 ON older.id_pub = newer.id_pub
+                AND older.image_pixel_hash = newer.image_pixel_hash
+                AND (
+                    older.id_pru > newer.id_pru
+                    OR (older.id_pru = newer.id_pru AND older.position > newer.position)
+                )"
+        );
+        $pdo->exec(
+            "ALTER TABLE pru_profile_badges
+             ADD UNIQUE KEY uniq_profile_badge_public_pixel (id_pub, image_pixel_hash)"
+        );
+    }
     $pdo->exec(
         "CREATE TABLE IF NOT EXISTS pru_profile_settings (
             id_pru VARCHAR(32) NOT NULL,
@@ -241,11 +287,8 @@ switch ($action) {
         $showBadges  = !empty($jsonInput['show_badges']) ? 1 : 0;
         $hasBadges = is_array($jsonInput['badges'] ?? null);
         $badges      = $hasBadges ? $jsonInput['badges'] : [];
-        if (count($badges) > 24) {
-            echo json_encode(['status' => 'error', 'code' => 'PRU_413', 'message' => 'O perfil aceita até 24 emblemas.']);
-            break;
-        }
         $validBadges = [];
+        $seenBadgePixels = [];
         foreach ($badges as $badge) {
             if (!is_array($badge)) continue;
             $pixel = trim((string)($badge['image_pixel'] ?? ''));
@@ -254,11 +297,19 @@ switch ($action) {
                 || strlen($pixel) > 10000
                 || !pigeon_profile_valid_image_pixel($pixel)
             ) continue;
+            $pixelHash = hash('sha256', strtolower($pixel));
+            if (isset($seenBadgePixels[$pixelHash])) continue;
+            $seenBadgePixels[$pixelHash] = true;
             $description = trim((string)($badge['description'] ?? ''));
             $validBadges[] = [
                 'image_pixel' => $pixel,
+                'image_pixel_hash' => $pixelHash,
                 'description' => mb_substr($description, 0, 255),
             ];
+        }
+        if (count($validBadges) > 24) {
+            echo json_encode(['status' => 'error', 'code' => 'PRU_413', 'message' => 'O perfil aceita até 24 emblemas.']);
+            break;
         }
         $mediaUrl    = null;
 
@@ -287,15 +338,26 @@ switch ($action) {
             if ($hasBadges) {
                 $pdo->prepare('DELETE FROM pru_profile_badges WHERE id_pru = :id_pru')
                     ->execute([':id_pru' => $id_pru_str]);
+                $publicIdStmt = $pdo->prepare(
+                    "SELECT COALESCE(NULLIF(TRIM(id_pub), ''), TRIM(id_pru))
+                     FROM pru_nnm WHERE TRIM(id_pru) = TRIM(:id_pru) LIMIT 1"
+                );
+                $publicIdStmt->execute([':id_pru' => $id_pru_str]);
+                $idPub = trim((string)$publicIdStmt->fetchColumn());
+                if ($idPub === '') $idPub = $id_pru_str;
                 $insertBadge = $pdo->prepare(
-                    'INSERT INTO pru_profile_badges (id_pru, position, image_pixel, description)
-                     VALUES (:id_pru, :position, :image_pixel, :description)'
+                    'INSERT INTO pru_profile_badges
+                        (id_pru, id_pub, position, image_pixel, image_pixel_hash, description)
+                     VALUES
+                        (:id_pru, :id_pub, :position, :image_pixel, :image_pixel_hash, :description)'
                 );
                 foreach ($validBadges as $position => $badge) {
                     $insertBadge->execute([
                         ':id_pru' => $id_pru_str,
+                        ':id_pub' => $idPub,
                         ':position' => $position,
                         ':image_pixel' => $badge['image_pixel'],
+                        ':image_pixel_hash' => $badge['image_pixel_hash'],
                         ':description' => $badge['description'],
                     ]);
                 }

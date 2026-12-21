@@ -26,12 +26,42 @@ void main() {
 
     await expectLater(api.getFeed(), throwsA(isA<PigeonApiException>()));
   });
+
+  test(
+    'deduplicates profile badges by image pixel without case differences',
+    () async {
+      final client = _PigeonApiClient(
+        profileResponse: {
+          'status': 'success',
+          'data': {
+            'name': 'Test user',
+            'badges': [
+              {'image_pixel': 'P1|ABCDEF|00', 'description': 'First'},
+              {'image_pixel': 'p1|abcdef|00', 'description': 'Duplicate'},
+              {'image_pixel': 'P1|123456|00', 'description': 'Second'},
+            ],
+          },
+        },
+      );
+      final api = PigeonApi(client: client);
+      addTearDown(api.dispose);
+      await api.initialize('module-id-10', publicId: 'public-id-12');
+
+      final profile = await api.getOwnProfile();
+
+      expect(
+        profile.badges.map((badge) => badge.imagePixel).toList(),
+        ['P1|ABCDEF|00', 'P1|123456|00'],
+      );
+    },
+  );
 }
 
 class _PigeonApiClient extends http.BaseClient {
-  _PigeonApiClient({this.feedResponse});
+  _PigeonApiClient({this.feedResponse, this.profileResponse});
 
   final Map<String, dynamic>? feedResponse;
+  final Map<String, dynamic>? profileResponse;
   Uri? tokenRequest;
   Uri? feedRequest;
 
@@ -47,6 +77,8 @@ class _PigeonApiClient extends http.BaseClient {
           {'token': 'test-token'},
         ],
       };
+    } else if (uri.queryParameters['action'] == 'get_profile') {
+      body = profileResponse ?? {'status': 'success', 'data': {}};
     } else {
       feedRequest = uri;
       body = feedResponse ?? {'status': 'success', 'data': []};

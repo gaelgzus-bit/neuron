@@ -808,6 +808,7 @@ class PigeonApi {
 
   List<PigeonProfileBadge> _badgesFrom(dynamic value) {
     if (value is! List) return const [];
+    final seenPixels = <String>{};
     return value
         .whereType<Map>()
         .map((row) => Map<String, dynamic>.from(row))
@@ -817,7 +818,11 @@ class PigeonApi {
             description: _string(row['description']).trim(),
           ),
         )
-        .where((badge) => badge.imagePixel.isNotEmpty)
+        .where(
+          (badge) =>
+              badge.imagePixel.isNotEmpty &&
+              seenPixels.add(badge.imagePixel.toLowerCase()),
+        )
         .toList(growable: false);
   }
 

@@ -442,32 +442,12 @@ class _PigeonScreenState extends State<PigeonScreen>
     final api = _api;
     final profile = _currentUser;
     if (api == null || profile == null) return;
-    final inventory = context.read<ModuleState>().isUnlocked(EnxModule.actionHash)
-        ? await _loadObjAh(store: false)
-        : <ObjAhItem>[];
-    if (!mounted) return;
-    final badges = inventory == null
-        ? profile.badges
-        : inventory
-              .where(
-                (item) =>
-                    item.typeobj.toLowerCase() == 'badge' &&
-                    (item.imagePixel?.trim().isNotEmpty ?? false),
-              )
-              .map(
-                (item) => PigeonProfileBadge(
-                  imagePixel: item.imagePixel!.trim(),
-                  description: item.description.trim(),
-                ),
-              )
-              .take(24)
-              .toList(growable: false);
     final updated = await Navigator.of(context).push<PigeonProfile>(
       MaterialPageRoute<PigeonProfile>(
         builder: (_) => PigeonProfileScreen(
           profile: profile,
           api: api,
-          badges: badges,
+          badges: profile.badges,
           feedScope: _feedScope,
           showBadges: _showBadges,
           onFeedScopeChanged: _setFeedScope,

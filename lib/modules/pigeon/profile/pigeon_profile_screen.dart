@@ -131,10 +131,17 @@ class _PigeonProfileScreenState extends State<PigeonProfileScreen> {
     }
   }
 
-  List<PigeonProfileBadge> get _profileBadges => widget.badges
-      .where((badge) => badge.imagePixel.trim().isNotEmpty)
-      .take(24)
-      .toList(growable: false);
+  List<PigeonProfileBadge> get _profileBadges {
+    final seenPixels = <String>{};
+    return widget.badges
+        .where(
+          (badge) =>
+              badge.imagePixel.trim().isNotEmpty &&
+              seenPixels.add(badge.imagePixel.trim().toLowerCase()),
+        )
+        .take(24)
+        .toList(growable: false);
+  }
 
   Widget _avatar(EnxosPalette palette) {
     final photoUrl = widget.profile.avatarUrl;
@@ -178,12 +185,7 @@ class _PigeonProfileScreenState extends State<PigeonProfileScreen> {
   );
 
   Widget _profileCover(EnxosPalette palette) {
-    final visibleBadges = widget.badges
-        .where(
-          (item) =>
-              item.imagePixel.trim().isNotEmpty,
-        )
-        .toList(growable: false);
+    final visibleBadges = _profileBadges;
     return Stack(
       clipBehavior: Clip.none,
       children: [
