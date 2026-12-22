@@ -96,7 +96,20 @@ que formam o aplicativo Android enxOS.
   um módulo.
 - `lib/core/enxos/foreground_service.dart` — controle do serviço Android e da
   notificação persistente opcional.
-- `lib/modules/inasx/inasx_screen.dart` — tela inicial do módulo Inasx.
+- `lib/modules/inasx/inasx_screen.dart` — composição do módulo Inasx e navegação
+  entre suas páginas.
+- `lib/modules/inasx/screens/inasx_dashboard_screen.dart` — saldo, métricas e
+  atividade recente.
+- `lib/modules/inasx/screens/inasx_transfer_screen.dart` — formulário de
+  transferências e queimas manuais.
+- `lib/modules/inasx/screens/inasx_statement_screen.dart` — extrato de
+  movimentações Inasx.
+- `lib/modules/inasx/screens/inasx_mining_screen.dart` — registro e histórico
+  de mineração.
+- `lib/modules/inasx/screens/inasx_payment_screen.dart` — confirmação de
+  pagamentos encaminhados pelo FreeMarket.
+- `lib/modules/inasx/screens/inasx_shared.dart` — componentes visuais
+  compartilhados pelas páginas Inasx.
 - `lib/modules/pigeon/pigeon_screen.dart` — tela inicial do módulo Pigeon.
 - `lib/modules/freemarket/freemarket_screen.dart` — tela inicial do módulo
   FreeMarket.
