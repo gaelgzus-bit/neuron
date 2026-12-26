@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -9,6 +11,7 @@ import 'foreground_service.dart';
 import 'enxos_shell.dart';
 import 'enxos_theme.dart';
 import 'module_state.dart';
+import 'news_detail_screen.dart';
 
 // Models
 class NewsPost {
@@ -38,12 +41,30 @@ class _DashboardScreenState extends State<DashboardScreen> {
   late PageController _newsPageController;
   int _newsCurrentPage = 0;
   late List<NewsPost> _mockNewsPosts;
+  Timer? _newsAutoAdvanceTimer;
+
+  static const _newsAutoAdvanceInterval = Duration(seconds: 3);
 
   @override
   void initState() {
     super.initState();
     _newsPageController = PageController();
     _initMockData();
+    _startNewsAutoAdvance();
+  }
+
+  void _startNewsAutoAdvance() {
+    _newsAutoAdvanceTimer?.cancel();
+    if (_mockNewsPosts.length <= 1) return;
+    _newsAutoAdvanceTimer = Timer.periodic(_newsAutoAdvanceInterval, (_) {
+      if (!mounted || !_newsPageController.hasClients) return;
+      final next = (_newsCurrentPage + 1) % _mockNewsPosts.length;
+      _newsPageController.animateToPage(
+        next,
+        duration: const Duration(milliseconds: 400),
+        curve: Curves.easeInOut,
+      );
+    });
   }
 
   void _initMockData() {
@@ -74,6 +95,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   @override
   void dispose() {
+    _newsAutoAdvanceTimer?.cancel();
     _newsPageController.dispose();
     super.dispose();
   }
@@ -126,7 +148,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 final post = _mockNewsPosts[index];
                 return Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: _NewsCard(post: post, palette: palette),
+                  child: _NewsCard(
+                    post: post,
+                    palette: palette,
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => NewsDetailScreen(post: post),
+                      ),
+                    ),
+                  ),
                 );
               },
             ),
@@ -190,10 +220,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
 }
 
 class _NewsCard extends StatelessWidget {
-  const _NewsCard({required this.post, required this.palette});
+  const _NewsCard({required this.post, required this.palette, this.onTap});
 
   final NewsPost post;
   final EnxosPalette palette;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -205,7 +236,9 @@ class _NewsCard extends StatelessWidget {
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(16),
-        child: Column(
+        child: InkWell(
+          onTap: onTap,
+          child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Container(
@@ -297,7 +330,8 @@ class _NewsCard extends StatelessWidget {
                 ),
               ),
             ),
-          ],
+            ],
+          ),
         ),
       ),
     );
