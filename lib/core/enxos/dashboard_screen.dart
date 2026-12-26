@@ -42,18 +42,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   NewsApi? _buildApi() {
-    try {
-      final auth = context.read<AuthState>();
-      final dtts = auth.dtts?.toString() ?? '';
-      final idPub = auth.idPub?.toString() ?? '';
-      if (dtts.isEmpty) return null;
-      return NewsApi(
-        baseUrl: kNewsEndpoint,
-        token: kEnxApiToken,
-        dtts: dtts,
-        idPub: idPub.isEmpty ? null : idPub,
-      );
-    } catch (_) {
+  final auth = context.read<AuthState>();
+  final watercolor = context.read<EnxosWatercolorState>();
+  final dtts = watercolor.dtts?.trim() ?? '';
+  final idPub = auth.publicId?.trim() ?? '';
+  if (dtts.isEmpty) return null;
+  return NewsApi(
+    baseUrl: kNewsEndpoint,
+    token: kEnxApiToken,
+    dtts: dtts,
+    idPub: idPub.isEmpty ? null : idPub,
+  );
+} catch (_) {
       return null;
     }
   }
