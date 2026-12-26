@@ -18,6 +18,14 @@ class PigeonContactProfileSheet extends StatelessWidget {
   final Color primary;
   final EnxosPalette palette;
 
+  // Linhas de emblemas visíveis na capa sem rolar (4 colunas cada).
+  // 2 => grade 4x2; 3 => grade 4x3. O limite real de emblemas é 24
+  // (profile.badges já vem cortado nessa quantidade pelo backend/model).
+  static const int _visibleBadgeRows = 2;
+  static const int _badgeColumns = 4;
+  static const double _badgeAspectRatio = 0.8;
+  static const double _badgeSpacing = 8;
+
   @override
   Widget build(BuildContext context) {
     final lastSeen = profile.isOnline
@@ -131,10 +139,6 @@ class PigeonContactProfileSheet extends StatelessWidget {
                         primary: primary,
                         palette: palette,
                       ),
-                      if (profile.showBadges) ...[
-                        const SizedBox(height: 14),
-                        _BadgeCover(profile: profile, palette: palette),
-                      ],
                     ],
                   ),
                 ),
@@ -146,45 +150,163 @@ class PigeonContactProfileSheet extends StatelessWidget {
     );
   }
 
-  Widget _cover() => Container(
-    height: 126,
-    width: double.infinity,
-    clipBehavior: Clip.antiAlias,
-    decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(22),
-      gradient: LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [primary.withOpacity(0.9), primary.withOpacity(0.48)],
+  /// Capa com gradiente + grade de emblemas (4 colunas, [_visibleBadgeRows]
+  /// linhas visíveis, rolável se tiver mais). Sem emblemas (ou com
+  /// profile.showBadges = false) cai no ícone decorativo original.
+  Widget _cover() {
+    return Container(
+      width: double.infinity,
+      clipBehavior: Clip.antiAlias,
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [primary.withOpacity(0.9), primary.withOpacity(0.48)],
+        ),
       ),
-    ),
-    child: Stack(
-      children: [
-        Positioned(
-          right: -14,
-          top: -34,
-          child: Icon(
-            Icons.forum_rounded,
-            size: 156,
-            color: Colors.white.withOpacity(0.12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Text(
+                'PIGEON',
+                style: TextStyle(
+                  color: Colors.white.withOpacity(0.82),
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 2.2,
+                ),
+              ),
+              const Spacer(),
+              if (profile.showBadges)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.16),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.workspace_premium_outlined,
+                        size: 12,
+                        color: Colors.white,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        '${profile.badges.length}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
           ),
-        ),
-        Positioned(
-          left: 18,
-          top: 18,
-          child: Text(
-            'PIGEON',
-            style: TextStyle(
-              color: Colors.white.withOpacity(0.82),
-              fontSize: 11,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 2.2,
+          const SizedBox(height: 12),
+          if (!profile.showBadges)
+            SizedBox(
+              height: 72,
+              child: Center(
+                child: Icon(
+                  Icons.forum_rounded,
+                  size: 64,
+                  color: Colors.white.withOpacity(0.18),
+                ),
+              ),
+            )
+          else if (profile.badges.isEmpty)
+            SizedBox(
+              height: 72,
+              child: Center(
+                child: Text(
+                  'Nenhum emblema público por enquanto.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Colors.white.withOpacity(0.7),
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+            )
+          else
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final double itemWidth =
+                    (constraints.maxWidth -
+                        (_badgeColumns - 1) * _badgeSpacing) /
+                    _badgeColumns;
+                final double itemHeight = itemWidth / _badgeAspectRatio;
+                final double gridHeight =
+                    itemHeight * _visibleBadgeRows +
+                    _badgeSpacing * (_visibleBadgeRows - 1);
+
+                return SizedBox(
+                  height: gridHeight,
+                  child: GridView.builder(
+                    physics: const BouncingScrollPhysics(),
+                    itemCount: profile.badges.length,
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: _badgeColumns,
+                      crossAxisSpacing: _badgeSpacing,
+                      mainAxisSpacing: _badgeSpacing,
+                      childAspectRatio: _badgeAspectRatio,
+                    ),
+                    itemBuilder: (context, index) {
+                      final badge = profile.badges[index];
+                      return Tooltip(
+                        message: badge.description,
+                        child: Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.14),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Column(
+                            children: [
+                              Expanded(
+                                child: PixelImage(
+                                  imagePixel: badge.imagePixel,
+                                ),
+                              ),
+                              if (badge.description.isNotEmpty) ...[
+                                const SizedBox(height: 3),
+                                Text(
+                                  badge.description,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 8,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                );
+              },
             ),
-          ),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }
 
 class _PresencePill extends StatelessWidget {
@@ -302,114 +424,4 @@ class _BioCard extends StatelessWidget {
       ),
     );
   }
-}
-
-class _BadgeCover extends StatelessWidget {
-  const _BadgeCover({required this.profile, required this.palette});
-
-  final PigeonProfile profile;
-  final EnxosPalette palette;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: double.infinity,
-    padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(
-      color: palette.card,
-      borderRadius: BorderRadius.circular(18),
-      border: Border.all(color: palette.border),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Icon(Icons.workspace_premium_outlined, color: palette.textPrimary),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                'Coleção pública',
-                style: TextStyle(
-                  color: palette.textPrimary,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: palette.input,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Text(
-                '${profile.badges.length}',
-                style: TextStyle(
-                  color: palette.textSecondary,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        if (profile.badges.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Center(
-              child: Text(
-                'Nenhum emblema público por enquanto.',
-                style: TextStyle(color: palette.textMuted, fontSize: 12),
-              ),
-            ),
-          )
-        else
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: profile.badges.length,
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 4,
-              crossAxisSpacing: 8,
-              mainAxisSpacing: 8,
-              childAspectRatio: 0.9,
-            ),
-            itemBuilder: (context, index) {
-              final badge = profile.badges[index];
-              return Tooltip(
-                message: badge.description,
-                child: Container(
-                  padding: const EdgeInsets.all(7),
-                  decoration: BoxDecoration(
-                    color: palette.input,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Column(
-                    children: [
-                      Expanded(
-                        child: PixelImage(imagePixel: badge.imagePixel),
-                      ),
-                      if (badge.description.isNotEmpty) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          badge.description,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: palette.textSecondary,
-                            fontSize: 9,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
-      ],
-    ),
-  );
 }
