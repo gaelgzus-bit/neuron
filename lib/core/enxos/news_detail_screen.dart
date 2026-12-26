@@ -1,20 +1,65 @@
 import 'package:flutter/material.dart';
 
-import 'dashboard_screen.dart' show NewsPost;
 import 'enxos_shell.dart';
 import 'enxos_theme.dart';
+import 'news_api.dart';
 
-/// Tela aberta ao tocar num card do #news no slideshow da dashboard.
-/// Por enquanto mostra o próprio NewsPost (mock); quando o #news vier de um
-/// backend, troque NewsPost por um fetch(id) aqui dentro sem mexer na dashboard.
-class NewsDetailScreen extends StatelessWidget {
-  const NewsDetailScreen({required this.post, super.key});
+class NewsDetailScreen extends StatefulWidget {
+  const NewsDetailScreen({
+    required this.post,
+    this.api,
+    super.key,
+  });
 
-  final NewsPost post;
+  final NewsItem post;
+  final NewsApi? api;
+
+  @override
+  State<NewsDetailScreen> createState() => _NewsDetailScreenState();
+}
+
+class _NewsDetailScreenState extends State<NewsDetailScreen> {
+  String? _claimMsg;
+  bool _loadingClaim = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _tryClaim();
+  }
+
+  Future<void> _tryClaim() async {
+    final api = widget.api;
+    final planted = widget.post.planted;
+    if (api == null || planted == null || planted.isEmpty) return;
+    if (widget.post.claimed) {
+      setState(() => _claimMsg = 'Badge já resgatado');
+      return;
+    }
+    setState(() => _loadingClaim = true);
+    try {
+      final res = await api.openNews(widget.post.id);
+      if (!mounted) return;
+      setState(() {
+        if (res.badgeQueued) {
+          _claimMsg = 'Badge enfileirado · planted $planted';
+        } else if (res.already) {
+          _claimMsg = 'Badge já resgatado';
+        }
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() => _claimMsg = 'Não foi possível resgatar badge');
+      }
+    } finally {
+      if (mounted) setState(() => _loadingClaim = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final palette = EnxosTheme.paletteOf(context);
+    final post = widget.post;
 
     return EnxosShell(
       child: SingleChildScrollView(
@@ -50,6 +95,16 @@ class NewsDetailScreen extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (post.verified >= 1) ...[
+                    const SizedBox(width: 8),
+                    Icon(
+                      Icons.verified,
+                      size: 16,
+                      color: post.verified >= 2
+                          ? const Color(0xFF38BDF8)
+                          : const Color(0xFF5AB31E),
+                    ),
+                  ],
                 ],
               ),
               const SizedBox(height: 12),
@@ -111,7 +166,7 @@ class NewsDetailScreen extends StatelessWidget {
               ),
               const SizedBox(height: 18),
               Text(
-                post.quote,
+                post.body,
                 style: TextStyle(
                   color: palette.textPrimary,
                   fontSize: 16,
@@ -119,6 +174,21 @@ class NewsDetailScreen extends StatelessWidget {
                   fontWeight: FontWeight.w600,
                 ),
               ),
+              if (_loadingClaim) ...[
+                const SizedBox(height: 16),
+                const LinearProgressIndicator(minHeight: 2),
+              ],
+              if (_claimMsg != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  _claimMsg!,
+                  style: TextStyle(
+                    color: palette.module,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
             ],
           ),
         ),
