@@ -145,7 +145,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void _openNews(NewsItem post) {
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => NewsDetailScreen(post: post, api: _buildApi()),
+        builder: (_) => NewsDetailScreen(
+          post: post,
+          api: _buildApi(),
+          onLauncherTap: _handleLauncherTap,
+          onSignOut: _signOut,
+        ),
       ),
     );
   }
