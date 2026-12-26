@@ -7,9 +7,10 @@ import 'auth_state.dart';
 import 'enx_module.dart';
 import 'enx_route.dart';
 import 'enx_router.dart';
-import 'foreground_service.dart';
 import 'enxos_shell.dart';
 import 'enxos_theme.dart';
+import 'enxos_watercolor_state.dart';
+import 'foreground_service.dart';
 import 'module_state.dart';
 import 'news_api.dart';
 import 'news_detail_screen.dart';
@@ -25,7 +26,7 @@ class DashboardScreen extends StatefulWidget {
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
-  late PageController _newsPageController;
+  late final PageController _newsPageController;
   int _newsCurrentPage = 0;
   List<NewsItem> _newsPosts = [];
   Timer? _newsAutoAdvanceTimer;
@@ -41,47 +42,58 @@ class _DashboardScreenState extends State<DashboardScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _loadNews());
   }
 
+  /// AuthState.publicId + EnxosWatercolorState.dtts (não existe dtts no AuthState).
   NewsApi? _buildApi() {
-  final auth = context.read<AuthState>();
-  final watercolor = context.read<EnxosWatercolorState>();
-  final dtts = watercolor.dtts?.trim() ?? '';
-  final idPub = auth.publicId?.trim() ?? '';
-  if (dtts.isEmpty) return null;
-  return NewsApi(
-    baseUrl: kNewsEndpoint,
-    token: kEnxApiToken,
-    dtts: dtts,
-    idPub: idPub.isEmpty ? null : idPub,
-  );
-} catch (_) {
-      return null;
-    }
+    final auth = context.read<AuthState>();
+    final watercolor = context.read<EnxosWatercolorState>();
+    final dtts = (watercolor.dtts ?? '').trim();
+    final idPub = (auth.publicId ?? watercolor.idPub ?? '').trim();
+    if (dtts.isEmpty) return null;
+    return NewsApi(
+      baseUrl: kNewsEndpoint,
+      token: kEnxApiToken,
+      dtts: dtts,
+      idPub: idPub.isEmpty ? null : idPub,
+    );
   }
 
   Future<void> _loadNews() async {
+    if (!mounted) return;
     setState(() {
       _newsLoading = true;
       _newsError = null;
     });
-    final api = _buildApi();
+
+    // Watercolor pode ainda não ter puxado o dtts no 1º frame.
+    NewsApi? api = _buildApi();
+    if (api == null) {
+      try {
+        await context.read<EnxosWatercolorState>().refresh();
+      } catch (_) {}
+      if (!mounted) return;
+      api = _buildApi();
+    }
+
     if (api == null) {
       setState(() {
         _newsLoading = false;
-        _newsError = 'DTTS/sessão ausente — #news offline';
+        _newsError = 'Aguardando DTTS do watercolor… toque em atualizar';
         _newsPosts = [];
       });
       return;
     }
+
     try {
       final list = await api.listNews(limit: 20);
       if (!mounted) return;
       setState(() {
         _newsPosts = list;
         _newsLoading = false;
+        _newsError = null;
         _newsCurrentPage = 0;
       });
       _startNewsAutoAdvance();
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
       setState(() {
         _newsLoading = false;
@@ -249,7 +261,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
 }
 
 class _NewsCard extends StatelessWidget {
-  const _NewsCard({required this.post, required this.palette, this.onTap});
+  const _NewsCard({
+    required this.post,
+    required this.palette,
+    this.onTap,
+  });
 
   final NewsItem post;
   final EnxosPalette palette;
@@ -306,6 +322,18 @@ class _NewsCard extends StatelessWidget {
                         ),
                       ),
                     ),
+                    if (post.verified >= 1)
+                      Positioned(
+                        top: 8,
+                        right: 8,
+                        child: Icon(
+                          Icons.verified,
+                          size: 18,
+                          color: post.verified >= 2
+                              ? const Color(0xFF38BDF8)
+                              : const Color(0xFF5AB31E),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -317,6 +345,8 @@ class _NewsCard extends StatelessWidget {
                     children: [
                       Text(
                         post.author,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           color: palette.textPrimary,
                           fontWeight: FontWeight.w600,
@@ -374,9 +404,32 @@ class ModuleHomeScreen extends StatelessWidget {
       },
       child: child ??
           Center(
-            child: Text(
-              '${module.title} desbloqueado',
-              style: TextStyle(color: palette.textPrimary),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.verified_user_outlined,
+                    size: 50,
+                    color: palette.module,
+                  ),
+                  const SizedBox(height: 18),
+                  Text(
+                    '${module.title} desbloqueado',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                          color: palette.textPrimary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Sessão isolada • ${module.id}',
+                    style: TextStyle(color: palette.textSecondary),
+                  ),
+                ],
+              ),
             ),
           ),
     );
