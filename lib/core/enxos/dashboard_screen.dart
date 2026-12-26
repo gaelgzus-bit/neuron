@@ -95,9 +95,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _startNewsAutoAdvance();
     } catch (e) {
       if (!mounted) return;
+      final msg = e.toString().replaceFirst('Bad state: ', '').replaceFirst('Exception: ', '');
       setState(() {
         _newsLoading = false;
-        _newsError = 'Falha ao carregar #news';
+        _newsError = msg.isEmpty ? 'Falha ao carregar #news' : msg;
         _newsPosts = [];
       });
     }

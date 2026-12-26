@@ -17,24 +17,56 @@ class NewsApi {
 
   Map<String, String> get _headers => {
         'Content-Type': 'application/json',
+        'Accept': 'application/json',
         'X-EnX-Token': token,
         'X-DTTS': dtts,
         if (idPub != null && idPub!.isNotEmpty) 'X-ID-PUB': idPub!,
       };
 
+  Map<String, dynamic> _decodeBody(http.Response res) {
+    final body = res.body.trim();
+    if (body.isEmpty) {
+      throw StateError('n1319 vazio HTTP ${res.statusCode}');
+    }
+    if (body.startsWith('<!') || body.startsWith('<html')) {
+      throw StateError(
+        'n1319 devolveu HTML (arquivo ausente ou path errado) HTTP ${res.statusCode}',
+      );
+    }
+    try {
+      final decoded = jsonDecode(body);
+      if (decoded is Map<String, dynamic>) return decoded;
+      if (decoded is Map) {
+        return decoded.map((k, v) => MapEntry(k.toString(), v));
+      }
+    } catch (_) {
+      throw StateError(
+        'n1319 não-JSON HTTP ${res.statusCode}: '
+        '${body.length > 80 ? body.substring(0, 80) : body}',
+      );
+    }
+    throw StateError('n1319 resposta inválida HTTP ${res.statusCode}');
+  }
+
   Future<List<NewsItem>> listNews({int limit = 20}) async {
-    final res = await http.post(
-      Uri.parse(baseUrl),
-      headers: _headers,
-      body: jsonEncode({
-        'action': 'list_news',
-        'limit': limit,
-        if (idPub != null) 'id_pub': idPub,
-      }),
-    );
-    final map = jsonDecode(res.body) as Map<String, dynamic>;
+    final res = await http
+        .post(
+          Uri.parse(baseUrl),
+          headers: _headers,
+          body: jsonEncode({
+            'action': 'list_news',
+            'limit': limit,
+            if (idPub != null) 'id_pub': idPub,
+          }),
+        )
+        .timeout(const Duration(seconds: 12));
+
+    final map = _decodeBody(res);
     if (map['status'] != 'success') {
-      throw StateError(map['message']?.toString() ?? 'list_news failed');
+      throw StateError(
+        map['message']?.toString() ??
+            'list_news falhou HTTP ${res.statusCode}',
+      );
     }
     final data = map['data'];
     if (data is! List) return [];
@@ -45,18 +77,24 @@ class NewsApi {
   }
 
   Future<NewsOpenResult> openNews(String id) async {
-    final res = await http.post(
-      Uri.parse(baseUrl),
-      headers: _headers,
-      body: jsonEncode({
-        'action': 'open_news',
-        'id': int.tryParse(id) ?? id,
-        if (idPub != null) 'id_pub': idPub,
-      }),
-    );
-    final map = jsonDecode(res.body) as Map<String, dynamic>;
+    final res = await http
+        .post(
+          Uri.parse(baseUrl),
+          headers: _headers,
+          body: jsonEncode({
+            'action': 'open_news',
+            'id': int.tryParse(id) ?? id,
+            if (idPub != null) 'id_pub': idPub,
+          }),
+        )
+        .timeout(const Duration(seconds: 12));
+
+    final map = _decodeBody(res);
     if (map['status'] != 'success') {
-      throw StateError(map['message']?.toString() ?? 'open_news failed');
+      throw StateError(
+        map['message']?.toString() ??
+            'open_news falhou HTTP ${res.statusCode}',
+      );
     }
     return NewsOpenResult(
       item: NewsItem.fromJson(
@@ -100,7 +138,8 @@ class NewsItem {
       author: '${j['author'] ?? j['author_name'] ?? ''}',
       body: '${j['body'] ?? j['quote'] ?? ''}',
       timestamp: created != null && created.isNotEmpty
-          ? (DateTime.tryParse(created.replaceFirst(' ', 'T')) ?? DateTime.now())
+          ? (DateTime.tryParse(created.replaceFirst(' ', 'T')) ??
+              DateTime.now())
           : DateTime.now(),
       verified: int.tryParse('${j['verified'] ?? 0}') ?? 0,
       planted: j['planted']?.toString(),
