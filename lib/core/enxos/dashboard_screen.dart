@@ -44,17 +44,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   /// AuthState.publicId + EnxosWatercolorState.watercolor (não existe watercolor no AuthState).
   NewsApi? _buildApi() {
-    final auth = context.read<AuthState>();
-    final watercolor = context.read<EnxosWatercolorState>();
-    final watercolor = (watercolor ?? '').trim();
-    final idPub = (auth.publicId ?? watercolor.idPub ?? '').trim();
-    if (watercolor.isEmpty) return null;
-    return NewsApi(
-      baseUrl: kNewsEndpoint,
-      token: kEnxApiToken,
-      watercolor: watercolor,
-      idPub: idPub.isEmpty ? null : idPub,
-    );
+  final auth = context.read<AuthState>();
+  final watercolorState = context.read<EnxosWatercolorState>();
+  final watercolor = (watercolorState.watercolor ?? '').trim();
+  final idPub = (auth.publicId ?? watercolorState.idPub ?? '').trim();
+  if (watercolor.isEmpty) return null;
+  return NewsApi(
+    baseUrl: kNewsEndpoint,
+    token: kEnxApiToken,
+    watercolor: watercolor,
+    idPub: idPub.isEmpty ? null : idPub,
+  );
   }
 
   Future<void> _loadNews() async {
