@@ -19,7 +19,7 @@ class PigeonApi {
   final http.Client _client;
   String? _userId;
   String? _publicId;
-  String? _dtts;
+  String? _watercolor;
   String? _ownerName;
   PigeonFeedScope? _feedScope;
   String? _sessionCookie;
@@ -581,10 +581,10 @@ class PigeonApi {
     String action, {
     Map<String, String> query = const {},
   }) async {
-    var token = _dtts;
+    var token = _watercolor;
     if (token == null || token.isEmpty) {
       await _refreshToken();
-      token = _dtts;
+      token = _watercolor;
     }
     if (token == null || token.isEmpty) {
       throw const PigeonApiException(
@@ -596,7 +596,7 @@ class PigeonApi {
         'action': action,
         'id_pru': _requireUserId(),
         'id_pub': _publicId ?? _requireUserId(),
-        'dtts': token,
+        'watercolor': token,
         ...query,
       },
     );
@@ -712,10 +712,10 @@ class PigeonApi {
     final token = _string(Map<String, dynamic>.from(keys.first)['token']);
     if (token.isEmpty) {
       throw const PigeonApiException(
-        'O serviço de autenticação não retornou o token DTTS.',
+        'O serviço de autenticação não retornou o token WATERCOLOR.',
       );
     }
-    _dtts = token;
+    _watercolor = token;
   }
 
   Map<String, dynamic> _decodeResponse(http.Response response) {
