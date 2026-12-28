@@ -46,7 +46,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   NewsApi? _buildApi() {
     final auth = context.read<AuthState>();
     final watercolor = context.read<EnxosWatercolorState>();
-    final watercolor = (watercolor.watercolor ?? '').trim();
+    final watercolor = (watercolor ?? '').trim();
     final idPub = (auth.publicId ?? watercolor.idPub ?? '').trim();
     if (watercolor.isEmpty) return null;
     return NewsApi(
