@@ -6,7 +6,7 @@ import 'enxos_watercolor_state.dart';
 
 /// Entrega o id_pub da sessão logada ao [EnxosWatercolorState].
 ///
-/// Sem isso o heartbeat nunca sai: o estado só tem o dtts (que ele mesmo
+/// Sem isso o heartbeat nunca sai: o estado só tem o watercolor (que ele mesmo
 /// busca a cada 12s), mas o id_pub fica nulo e o envio é pulado em silêncio
 /// ("pop pulado: id_pub=null"). Ao sair da conta, limpa o id_pub para o PoP
 /// parar de ser creditado.

@@ -12,13 +12,13 @@ class EnxosWatercolorState extends ChangeNotifier {
   EnxosWatercolorState({
     http.Client? client,
     String? idPub,
-    String? dtts,
-    FutureOr<String?> Function()? dttsProvider,
+    String? watercolor,
+    FutureOr<String?> Function()? watercolorProvider,
     FutureOr<String?> Function()? idPubProvider,
   })  : _client = client ?? http.Client(),
         _idPub = _normalize(idPub),
-        _dtts = _normalize(dtts),
-        _dttsProvider = dttsProvider,
+        _watercolor = _normalize(watercolor),
+        _watercolorProvider = watercolorProvider,
         _idPubProvider = idPubProvider;
 
   static final _source = Uri.parse('https://tts.enxos.online/s/r2021.php');
@@ -26,7 +26,7 @@ class EnxosWatercolorState extends ChangeNotifier {
   static const _popCooldown = Duration(seconds: 55);
 
   final http.Client _client;
-  final FutureOr<String?> Function()? _dttsProvider;
+  final FutureOr<String?> Function()? _watercolorProvider;
   final FutureOr<String?> Function()? _idPubProvider;
 
   Timer? _timer;
@@ -40,7 +40,7 @@ class EnxosWatercolorState extends ChangeNotifier {
   bool _isDisposed = false;
 
   String? _idPub;
-  String? _dtts;
+  String? _watercolor;
   DateTime? _lastPopSentAt;
 
   Color? get color => _color;
@@ -49,7 +49,7 @@ class EnxosWatercolorState extends ChangeNotifier {
   String? get lastPopMessage => _lastPopMessage;
   bool get isConnected => _isConnected;
   String? get idPub => _idPub;
-  String? get dtts => _dtts;
+  String? get watercolor => _watercolor;
 
   static String? _normalize(String? raw) {
     final v = raw?.trim();
@@ -65,20 +65,20 @@ class EnxosWatercolorState extends ChangeNotifier {
 
   void updateSession({
     String? idPub,
-    String? dtts,
+    String? watercolor,
     bool triggerPopNow = false,
   }) {
     if (_isDisposed) return;
 
     final nextIdPub = idPub != null ? _normalize(idPub) : _idPub;
-    final nextDtts = dtts != null ? _normalize(dtts) : _dtts;
+    final nextWatercolor = watercolor != null ? _normalize(watercolor) : _watercolor;
 
     final sessionChanged =
         (idPub != null && nextIdPub != _idPub) ||
-        (dtts != null && nextDtts != _dtts);
+        (watercolor != null && nextWatercolor != _watercolor);
 
     if (idPub != null) _idPub = nextIdPub;
-    if (dtts != null) _dtts = nextDtts;
+    if (watercolor != null) _watercolor = nextWatercolor;
 
     if (sessionChanged) {
       _lastPopSentAt = null;
@@ -105,7 +105,7 @@ class EnxosWatercolorState extends ChangeNotifier {
     if (_isRefreshing || _isDisposed) return;
     _isRefreshing = true;
 
-    String? freshDtts;
+    String? freshWatercolor;
 
     try {
       final response = await _client
@@ -122,7 +122,7 @@ class EnxosWatercolorState extends ChangeNotifier {
       final normalized = _normalize(value);
       if (normalized == null || normalized.length < 3) {
         throw const FormatException(
-          'Resposta inválida (WAF/HTML ou dtts curto).',
+          'Resposta inválida (WAF/HTML ou watercolor curto).',
         );
       }
 
@@ -134,8 +134,8 @@ class EnxosWatercolorState extends ChangeNotifier {
         );
       }
 
-      freshDtts = normalized;
-      _dtts = normalized;
+      freshWatercolor = normalized;
+      _watercolor = normalized;
       _color = Color(parsedColor);
       _sourceValue = normalized;
       _isConnected = true;
@@ -148,12 +148,12 @@ class EnxosWatercolorState extends ChangeNotifier {
       if (!_isDisposed) notifyListeners();
     }
 
-    unawaited(sendSilentPopHeartbeat(preferDtts: freshDtts));
+    unawaited(sendSilentPopHeartbeat(preferWatercolor: freshWatercolor));
   }
 
   Future<void> sendSilentPopHeartbeat({
     bool force = false,
-    String? preferDtts,
+    String? preferWatercolor,
   }) async {
     if (_isPopSending || _isDisposed) return;
 
@@ -168,25 +168,25 @@ class EnxosWatercolorState extends ChangeNotifier {
     try {
       final resolvedIdPub =
           _normalize(await _idPubProvider?.call()) ?? _idPub;
-      final fromProvider = _normalize(await _dttsProvider?.call());
-      final resolvedDtts =
-          _normalize(preferDtts) ?? _dtts ?? fromProvider;
+      final fromProvider = _normalize(await _watercolorProvider?.call());
+      final resolvedWatercolor =
+          _normalize(preferWatercolor) ?? _watercolor ?? fromProvider;
 
-      if (resolvedIdPub == null || resolvedDtts == null) {
+      if (resolvedIdPub == null || resolvedWatercolor == null) {
         _lastPopMessage =
-            'pop pulado: id_pub=${resolvedIdPub ?? "null"} dtts=${resolvedDtts ?? "null"}';
+            'pop pulado: id_pub=${resolvedIdPub ?? "null"} watercolor=${resolvedWatercolor ?? "null"}';
         return;
       }
 
       _idPub = resolvedIdPub;
-      _dtts = resolvedDtts;
+      _watercolor = resolvedWatercolor;
 
       // GET de propósito: nginx neste host devolve 405 em POST /s/*
       final uri = _source.replace(
         queryParameters: {
           'action': 'pop_heartbeat',
           'id_pub': resolvedIdPub,
-          'dtts': resolvedDtts,
+          'watercolor': resolvedWatercolor,
         },
       );
 
@@ -217,8 +217,8 @@ class EnxosWatercolorState extends ChangeNotifier {
             _lastPopMessage = recorded
                 ? 'pop gravado count=${decoded['pop_count']}'
                 : 'pop cooldown ${remaining}s (já tinha registro)';
-            final serverDtts = _normalize(decoded['dtts']?.toString());
-            if (serverDtts != null) _dtts = serverDtts;
+            final serverWatercolor = _normalize(decoded['watercolor']?.toString());
+            if (serverWatercolor != null) _watercolor = serverWatercolor;
             return;
           }
           _lastPopMessage =
@@ -232,7 +232,7 @@ class EnxosWatercolorState extends ChangeNotifier {
 
       if (response.statusCode == 401) {
         _lastPopSentAt = null;
-        _lastPopMessage = 'pop 401: dtts inválida — retry no próximo ciclo';
+        _lastPopMessage = 'pop 401: watercolor inválida — retry no próximo ciclo';
         return;
       }
 

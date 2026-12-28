@@ -6,20 +6,20 @@ class NewsApi {
   NewsApi({
     required this.baseUrl,
     required this.token,
-    required this.dtts,
+    required this.watercolor,
     this.idPub,
   });
 
   final String baseUrl;
   final String token;
-  final String dtts;
+  final String watercolor;
   final String? idPub;
 
   Map<String, String> get _headers => {
         'Content-Type': 'application/json',
         'Accept': 'application/json',
         'X-EnX-Token': token,
-        'X-DTTS': dtts,
+        'X-WATERCOLOR': watercolor,
         if (idPub != null && idPub!.isNotEmpty) 'X-ID-PUB': idPub!,
       };
 

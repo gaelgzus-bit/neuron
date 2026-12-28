@@ -42,17 +42,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _loadNews());
   }
 
-  /// AuthState.publicId + EnxosWatercolorState.dtts (não existe dtts no AuthState).
+  /// AuthState.publicId + EnxosWatercolorState.watercolor (não existe watercolor no AuthState).
   NewsApi? _buildApi() {
     final auth = context.read<AuthState>();
     final watercolor = context.read<EnxosWatercolorState>();
-    final dtts = (watercolor.dtts ?? '').trim();
+    final watercolor = (watercolor.watercolor ?? '').trim();
     final idPub = (auth.publicId ?? watercolor.idPub ?? '').trim();
-    if (dtts.isEmpty) return null;
+    if (watercolor.isEmpty) return null;
     return NewsApi(
       baseUrl: kNewsEndpoint,
       token: kEnxApiToken,
-      dtts: dtts,
+      watercolor: watercolor,
       idPub: idPub.isEmpty ? null : idPub,
     );
   }
@@ -64,7 +64,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _newsError = null;
     });
 
-    // Watercolor pode ainda não ter puxado o dtts no 1º frame.
+    // Watercolor pode ainda não ter puxado o watercolor no 1º frame.
     NewsApi? api = _buildApi();
     if (api == null) {
       try {
@@ -77,7 +77,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (api == null) {
       setState(() {
         _newsLoading = false;
-        _newsError = 'Aguardando DTTS do watercolor… toque em atualizar';
+        _newsError = 'Aguardando WATERCOLOR do watercolor… toque em atualizar';
         _newsPosts = [];
       });
       return;
